@@ -392,14 +392,123 @@
 
   </style>
 
-  <!-- PDF generation for Daily 5M Momentum History -->
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.2/jspdf.umd.min.js"></script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.3/jspdf.plugin.autotable.min.js"></script>
+  <style id="dailySummaryPrintStyles">
+    @media print {
+      @page {
+        size: A4 landscape;
+        margin: 8mm;
+      }
+
+      body {
+        background: #ffffff !important;
+        color: #000000 !important;
+        padding: 0 !important;
+        display: block !important;
+      }
+
+      .container {
+        max-width: none !important;
+        width: 100% !important;
+      }
+
+      header,
+      .ignore-panel,
+      .history-controls,
+      .history-status,
+      .loading-container,
+      #dailySummaryDownloadPanel,
+      .status-bar,
+      button {
+        display: none !important;
+      }
+
+      .panel {
+        display: block !important;
+        background: #ffffff !important;
+        color: #000000 !important;
+        border: 0 !important;
+        box-shadow: none !important;
+        backdrop-filter: none !important;
+        margin: 0 0 10mm 0 !important;
+        padding: 0 !important;
+        overflow: visible !important;
+        break-inside: auto !important;
+      }
+
+      .panel-title,
+      .panel-title span,
+      .small {
+        color: #000000 !important;
+        text-shadow: none !important;
+      }
+
+      table {
+        width: 100% !important;
+        color: #000000 !important;
+        font-size: 7pt !important;
+        border-collapse: collapse !important;
+      }
+
+      th, td {
+        color: #000000 !important;
+        border: 1px solid #cccccc !important;
+        padding: 3px 4px !important;
+        font-size: 7pt !important;
+      }
+
+      th {
+        background: #eeeeee !important;
+        font-weight: 700 !important;
+      }
+
+      tr:hover td {
+        background: #ffffff !important;
+      }
+
+      .positive, .negative, .breakout-buy, .breakout-sell,
+      .vol-surge, .vol-high, .streak-buy, .streak-sell {
+        color: #000000 !important;
+        background: transparent !important;
+        border: 0 !important;
+        text-shadow: none !important;
+      }
+
+      .btn-link {
+        color: #000000 !important;
+        text-decoration: none !important;
+      }
+
+      #dailyPrintHeader {
+        display: block !important;
+      }
+
+      #dailyPrintHeader h1 {
+        color: #000000 !important;
+        background: none !important;
+        -webkit-text-fill-color: #000000 !important;
+        margin: 0 0 3mm 0 !important;
+      }
+
+      .daily-print-section {
+        display: block !important;
+        break-before: auto;
+      }
+    }
+
+    #dailyPrintHeader {
+      display: none;
+    }
+  </style>
 
 </head>
 
 <body>
 <div class="container">
+
+  <div id="dailyPrintHeader">
+    <h1>Momentum Scanner PRO — Daily Summary</h1>
+    <div id="dailyPrintDate"></div>
+  </div>
 
   <header>
     <h1>🚀 Momentum Scanner PRO</h1>
@@ -434,9 +543,6 @@
       <button id="backfillHistoryBtn" class="history-btn secondary" onclick="backfillTodayHistory()">
         🔄 Backfill 5:30 AM IST
       </button>
-      <button id="downloadPdfBtn" class="history-btn pdf" onclick="downloadTodayHistoryPDF()">
-        📥 Download Today's PDF
-      </button>
     </div>
 
     <div id="historyStatus" class="small history-status">
@@ -455,6 +561,7 @@
           <th>Symbol</th>
           <th>5M Range</th>
           <th>Direction</th>
+          <th>Count</th>
           <th>Open</th>
           <th>High</th>
           <th>Low</th>
@@ -465,6 +572,45 @@
       </thead>
       <tbody id="fiveMinSpikes"></tbody>
     </table>
+  </div>
+
+  <!-- Yesterday High / Low Breakout Panel -->
+  <div class="panel">
+    <div class="panel-title" style="color: #ffd54f;">
+      <span>📍 Yesterday's High / Low Breakouts</span>
+      <span class="small" style="font-weight: normal; font-size: 0.8rem;">
+        (Latest 10 shown, one record per breakout, live status, Top-50 volume universe)
+      </span>
+    </div>
+
+    <div class="history-controls" style="text-align: center; margin-top: 10px;">
+      <button id="loadMoreYesterdayBreakoutsBtn"
+              class="history-btn secondary"
+              onclick="loadMoreYesterdayBreakouts()"
+              style="display: none;">
+        ⬇ Load More
+      </button>
+    </div>
+
+    <div id="yesterdayBreakoutLoader" class="loading-container">
+      <div class="spinner"></div>
+      <div>Checking yesterday's high and low levels...</div>
+    </div>
+
+    <table id="yesterdayBreakoutTable" style="display: none;">
+      <thead>
+        <tr>
+          <th>First Breakout</th>
+          <th>Symbol</th>
+          <th>Break</th>
+          <th>Yesterday Level</th>
+          <th>Breakout Price</th>
+          <th>Status</th>
+        </tr>
+      </thead>
+      <tbody id="yesterdayBreakouts"></tbody>
+    </table>
+
   </div>
 
   <!-- Current 4H Movers Panel -->
@@ -631,6 +777,20 @@
     </table>
   </div>
 
+  <!-- Daily Summary Download -->
+  <div id="dailySummaryDownloadPanel" class="panel" style="text-align: center;">
+    <div class="panel-title" style="color: #00e676; justify-content: center;">
+      <span>📊 Daily Summary</span>
+    </div>
+    <div class="small" style="margin-bottom: 12px;">
+      Download the complete day's scanner summary: 5M momentum, breakout history,
+      4H/1H movers, gainers, losers and ranked movers.
+    </div>
+    <button id="downloadPdfBtn" class="history-btn pdf" onclick="downloadTodayHistoryPDF()">
+      📥 Save Today's Complete Summary as PDF
+    </button>
+  </div>
+
 </div>
 
 <script>
@@ -647,6 +807,12 @@
   const FIVE_MIN_MEMORY_KEY = 'momentumScanner_5m_spikes_v1';
   const DAILY_HISTORY_KEY = 'momentumScanner_5m_daily_history_v1';
   const DAILY_HISTORY_RETENTION_DAYS = 7;
+  const YESTERDAY_BREAKOUT_MEMORY_KEY = 'momentumScanner_yesterday_breakouts_v1';
+  const MAX_YESTERDAY_BREAKOUTS_DISPLAY = 10;
+  const MAX_YESTERDAY_BREAKOUTS_HISTORY = 5000;
+  const MAX_BREAKOUT_DISPLAY_PRICE = 5.0;
+  const BREAKOUT_DISPLAY_PAGE_SIZE = 10;
+  const DAILY_SUMMARY_KEY = 'momentumScanner_daily_summary_v1';
 
   // Prevent a slow/stalled network request from keeping the whole scanner
   // on the loading screen indefinitely.
@@ -965,13 +1131,24 @@
   }
 
   function renderFiveMinSpikes(spikes, showAll = false) {
+    // Count today's complete stored history, not just the rows currently
+    // visible on the dashboard. The count is direction-specific.
+    const todayHistory = getTodayDailyHistory();
+    const countMap = new Map();
+
+    todayHistory.forEach(s => {
+      if (!s || !s.symbol || !s.direction) return;
+      const key = `${s.symbol}_${s.direction}`;
+      countMap.set(key, (countMap.get(key) || 0) + 1);
+    });
+
     const rows = showAll ? spikes : spikes.slice(0, MAX_FIVE_MIN_SPIKES);
     let html = '';
 
     if (rows.length === 0) {
       html = `
         <tr>
-          <td colspan="10" style="text-align: center;" class="small">
+          <td colspan="11" style="text-align: center;" class="small">
             No 5-minute candles with range ≥ ${FIVE_MIN_RANGE_THRESHOLD.toFixed(1)}%
             recorded for today's history.
           </td>
@@ -980,6 +1157,7 @@
       rows.forEach((c, idx) => {
         const directionClass = c.direction === 'UP' ? 'positive' : 'negative';
         const directionSymbol = c.direction === 'UP' ? '🟢 UP' : '🔴 DOWN';
+        const count = countMap.get(`${c.symbol}_${c.direction}`) || 1;
 
         html += `
           <tr>
@@ -987,6 +1165,7 @@
             <td>${getBinanceLink(c.symbol)}</td>
             <td class="vol-surge">${Number(c.range).toFixed(2)}%</td>
             <td class="${directionClass}">${directionSymbol}</td>
+            <td class="small" style="font-weight: bold;">${count}×</td>
             <td>${c.open}</td>
             <td>${c.high}</td>
             <td>${c.low}</td>
@@ -1102,106 +1281,143 @@
     }
   }
 
+  function saveDailySummary(summary) {
+    try {
+      localStorage.setItem(DAILY_SUMMARY_KEY, JSON.stringify({
+        dateKey: getISTDateKey(),
+        updatedAt: Date.now(),
+        ...summary
+      }));
+    } catch (e) {
+      console.warn('Unable to save daily summary snapshot:', e);
+    }
+  }
+
+  function loadDailySummary() {
+    try {
+      const raw = localStorage.getItem(DAILY_SUMMARY_KEY);
+      const parsed = raw ? JSON.parse(raw) : null;
+      return parsed && parsed.dateKey === getISTDateKey() ? parsed : null;
+    } catch (e) {
+      console.warn('Unable to read daily summary snapshot:', e);
+      return null;
+    }
+  }
+
   async function downloadTodayHistoryPDF() {
+    // This intentionally uses the browser's native print engine rather than
+    // an external PDF library. It keeps the scanner completely self-contained
+    // and works even when the page is opened from content:// or offline.
     const history = getTodayDailyHistory();
+    const breakoutHistory = loadYesterdayBreakoutMemory()
+      .filter(e => e && e.dateKey === getISTDateKey())
+      .sort((a, b) => Number(b.eventTime) - Number(a.eventTime));
 
-    if (history.length === 0) {
-      alert('No 5-minute momentum spike history is available for today.');
+    const summary = loadDailySummary();
+
+    if (
+      history.length === 0 &&
+      breakoutHistory.length === 0 &&
+      !summary
+    ) {
+      alert('No daily scanner history or summary data is available for today.');
       return;
     }
 
-    if (!window.jspdf || !window.jspdf.jsPDF) {
-      alert('PDF library is not available. Check your internet connection and reload the page.');
-      return;
+    // Make the complete stored 5M history visible before printing.
+    const fiveMinTable = document.getElementById('fiveMinSpikeTable');
+    const fiveMinBody = document.getElementById('fiveMinSpikes');
+
+    if (fiveMinTable && fiveMinBody) {
+      const fullHistory = history
+        .slice()
+        .sort((a, b) => {
+          if (b.candleTime !== a.candleTime) {
+            return Number(b.candleTime) - Number(a.candleTime);
+          }
+          return Number(b.range) - Number(a.range);
+        });
+
+      const printSpikeCountMap = new Map();
+      history.forEach(s => {
+        if (!s || !s.symbol || !s.direction) return;
+        const key = `${s.symbol}_${s.direction}`;
+        printSpikeCountMap.set(key, (printSpikeCountMap.get(key) || 0) + 1);
+      });
+
+      fiveMinBody.innerHTML = fullHistory.length
+        ? fullHistory.map((c, i) => `
+            <tr>
+              <td>${i + 1}</td>
+              <td>${getBinanceLink(c.symbol)}</td>
+              <td class="vol-surge">${Number(c.range).toFixed(2)}%</td>
+              <td>${c.direction === 'UP' ? '🟢 UP' : '🔴 DOWN'}</td>
+              <td>${printSpikeCountMap.get(`${c.symbol}_${c.direction}`) || 1}×</td>
+              <td>${Number(c.open).toPrecision(8)}</td>
+              <td>${Number(c.high).toPrecision(8)}</td>
+              <td>${Number(c.low).toPrecision(8)}</td>
+              <td>${Number(c.close).toPrecision(8)}</td>
+              <td>${formatISTDateTime(c.candleTime)}</td>
+              <td>${Math.max(0, Math.floor((Date.now() - Number(c.candleTime)) / 60000))}m</td>
+            </tr>
+          `).join('')
+        : '<tr><td colspan="11">No 5M momentum spikes recorded today.</td></tr>';
+
+      fiveMinTable.style.display = 'table';
     }
 
-    const { jsPDF } = window.jspdf;
-    const doc = new jsPDF({
-      orientation: 'landscape',
-      unit: 'mm',
-      format: 'a4'
-    });
+    // Make the complete breakout history visible for printing.
+    const breakoutTable = document.getElementById('yesterdayBreakoutTable');
+    const breakoutBody = document.getElementById('yesterdayBreakouts');
 
+    if (breakoutTable && breakoutBody) {
+      breakoutBody.innerHTML = breakoutHistory.length
+        ? breakoutHistory.map(e => {
+            const active = e.status === 'ACTIVE';
+            return `
+              <tr>
+                <td>${formatISTDateTime(e.eventTime)}</td>
+                <td>${getBinanceLink(e.symbol)}</td>
+                <td>${e.type === 'HIGH' ? '🔼 HIGH' : '🔽 LOW'}</td>
+                <td>${Number(e.level).toPrecision(8)}</td>
+                <td>${Number(e.price).toPrecision(8)}</td>
+                <td>${active ? '🟢 ACTIVE' : '🔴 INACTIVE'}</td>
+              </tr>`;
+          }).join('')
+        : '<tr><td colspan="6">No yesterday high/low breakouts recorded today.</td></tr>';
+
+      breakoutTable.style.display = 'table';
+    }
+
+    // The live dashboard already contains the latest current/previous 4H/1H,
+    // gainers, losers and ranked tables. Those are intentionally printed as-is.
     const dateText = new Date().toLocaleDateString('en-IN', {
+      timeZone: 'Asia/Kolkata',
       day: '2-digit',
       month: '2-digit',
       year: 'numeric'
     });
 
-    doc.setFontSize(16);
-    doc.text('5-Minute Momentum Spike History', 14, 14);
+    const dateNode = document.getElementById('dailyPrintDate');
+    if (dateNode) {
+      dateNode.textContent =
+        `Date: ${dateText} | Complete scanner summary | Generated ${new Date().toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata' })} IST`;
+    }
 
-    doc.setFontSize(9);
-    doc.text(
-      `Date: ${dateText} | Period: 05:30 AM IST → Now | Range ≥ ${FIVE_MIN_RANGE_THRESHOLD.toFixed(1)}% | Volume filter: ≥ $${(MIN_VOLUME_USDT / 1000000).toFixed(0)}M`,
-      14,
-      21
-    );
+    // Give the browser a moment to lay out the complete tables, then open
+    // the native print dialog. On Android/Brave this provides "Save as PDF".
+    document.body.classList.add('printingDailySummary');
 
-    const rows = history.map((c, i) => [
-      i + 1,
-      c.symbol,
-      `${Number(c.range).toFixed(2)}%`,
-      c.direction,
-      Number(c.open).toString(),
-      Number(c.high).toString(),
-      Number(c.low).toString(),
-      Number(c.close).toString(),
-      new Date(c.candleTime).toLocaleString('en-IN', {
-        timeZone: 'Asia/Kolkata',
-        day: '2-digit',
-        month: '2-digit',
-        hour: '2-digit',
-        minute: '2-digit'
-      })
-    ]);
+    setTimeout(() => {
+      window.print();
 
-    doc.autoTable({
-      startY: 27,
-      head: [['#', 'Symbol', '5M Range', 'Direction', 'Open', 'High', 'Low', 'Close', 'Candle Time (IST)']],
-      body: rows,
-      theme: 'grid',
-      styles: {
-        fontSize: 7,
-        cellPadding: 1.8
-      },
-      headStyles: {
-        fontSize: 7,
-        fontStyle: 'bold'
-      },
-      columnStyles: {
-        0: { cellWidth: 10 },
-        1: { cellWidth: 25 },
-        2: { cellWidth: 20 },
-        3: { cellWidth: 20 },
-        8: { cellWidth: 35 }
-      },
-      didParseCell: function(data) {
-        if (data.section === 'body' && data.column.index === 3) {
-          data.cell.styles.textColor =
-            data.cell.raw === 'UP' ? [0, 150, 80] : [210, 30, 60];
-          data.cell.styles.fontStyle = 'bold';
-        }
-      }
-    });
-
-    const total = history.length;
-    const up = history.filter(c => c.direction === 'UP').length;
-    const down = total - up;
-    const largest = Math.max(...history.map(c => Number(c.range)));
-
-    const finalY = doc.lastAutoTable
-      ? doc.lastAutoTable.finalY + 7
-      : 35;
-
-    doc.setFontSize(8);
-    doc.text(
-      `Total spikes: ${total} | UP: ${up} | DOWN: ${down} | Largest 5M range: ${largest.toFixed(2)}%`,
-      14,
-      finalY
-    );
-
-    doc.save(`5M_Momentum_History_${getISTDateKey()}.pdf`);
+      // Restore the normal 10-row dashboard after printing/canceling.
+      setTimeout(() => {
+        document.body.classList.remove('printingDailySummary');
+        renderFiveMinSpikes(getTodayDailyHistory());
+        updateYesterdayBreakoutSection({});
+      }, 1000);
+    }, 150);
   }
 
   function mergeFiveMinSpikeMemory(newSpikes) {
@@ -1251,6 +1467,275 @@
     return `${Math.floor(ageMinutes / 60)}h`;
   }
 
+  function loadYesterdayBreakoutMemory() {
+    try {
+      const raw = localStorage.getItem(YESTERDAY_BREAKOUT_MEMORY_KEY);
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed : [];
+    } catch (e) {
+      console.warn('Unable to read yesterday breakout memory:', e);
+      return [];
+    }
+  }
+
+  function saveYesterdayBreakoutMemory(events) {
+    try {
+      localStorage.setItem(
+        YESTERDAY_BREAKOUT_MEMORY_KEY,
+        JSON.stringify(events)
+      );
+    } catch (e) {
+      console.warn('Unable to save yesterday breakout memory:', e);
+    }
+  }
+
+  function mergeYesterdayBreakouts(newEvents) {
+    const todayKey = getISTDateKey();
+    const byId = new Map();
+
+    loadYesterdayBreakoutMemory().forEach(e => {
+      if (
+        e &&
+        e.dateKey === todayKey &&
+        e.symbol &&
+        e.type &&
+        Number.isFinite(Number(e.eventTime))
+      ) {
+        const id = `${e.symbol}_${e.type}`;
+        byId.set(id, e);
+      }
+    });
+
+    newEvents.forEach(e => {
+      if (
+        e &&
+        e.dateKey === todayKey &&
+        e.symbol &&
+        e.type &&
+        Number.isFinite(Number(e.eventTime))
+      ) {
+        const id = `${e.symbol}_${e.type}`;
+        const existing = byId.get(id);
+
+        if (!existing || Number(e.eventTime) < Number(existing.eventTime)) {
+          byId.set(id, e);
+        }
+      }
+    });
+
+    const merged = Array.from(byId.values())
+      .sort((a, b) => Number(b.eventTime) - Number(a.eventTime))
+      .slice(0, MAX_YESTERDAY_BREAKOUTS_HISTORY);
+
+    saveYesterdayBreakoutMemory(merged);
+    return merged;
+  }
+
+  function updateYesterdayBreakoutStatuses(currentPrices) {
+    const todayKey = getISTDateKey();
+    const events = loadYesterdayBreakoutMemory();
+
+    let changed = false;
+
+    events.forEach(e => {
+      if (!e || e.dateKey !== todayKey) return;
+
+      const currentPrice = Number(currentPrices[e.symbol]);
+      const level = Number(e.level);
+
+      if (!Number.isFinite(currentPrice) || !Number.isFinite(level)) return;
+
+      const newStatus =
+        e.type === 'HIGH'
+          ? (currentPrice >= level ? 'ACTIVE' : 'INACTIVE')
+          : (currentPrice <= level ? 'ACTIVE' : 'INACTIVE');
+
+      if (
+        e.status !== newStatus ||
+        Number(e.currentPrice) !== currentPrice
+      ) {
+        e.status = newStatus;
+        e.currentPrice = currentPrice;
+        e.statusUpdatedAt = Date.now();
+        changed = true;
+      }
+    });
+
+    if (changed) {
+      saveYesterdayBreakoutMemory(events);
+    }
+
+    return events.filter(e => e && e.dateKey === todayKey);
+  }
+
+  function formatISTDateTime(timestamp) {
+    return new Date(timestamp).toLocaleString('en-IN', {
+      timeZone: 'Asia/Kolkata',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+      hour12: false
+    });
+  }
+
+  function detectYesterdayBreakouts(symbol, k5, yesterdayHigh, yesterdayLow) {
+    const events = [];
+    const dayStart = getISTDayStart();
+    const now = Date.now();
+
+    if (!Array.isArray(k5) || k5.length < 2) {
+      return events;
+    }
+
+    for (let i = 1; i < k5.length; i++) {
+      const candle = k5[i];
+      const previous = k5[i - 1];
+      const candleTime = Number(candle[0]);
+      const closeTime = Number(candle[6]);
+
+      if (!Number.isFinite(candleTime) || candleTime < dayStart || closeTime > now) {
+        continue;
+      }
+
+      const previousHigh = parseFloat(previous[2]);
+      const previousLow = parseFloat(previous[3]);
+      const candleHigh = parseFloat(candle[2]);
+      const candleLow = parseFloat(candle[3]);
+      const candleClose = parseFloat(candle[4]);
+      const candleOpen = parseFloat(candle[1]);
+
+      if (
+        !Number.isFinite(previousHigh) ||
+        !Number.isFinite(previousLow) ||
+        !Number.isFinite(candleHigh) ||
+        !Number.isFinite(candleLow) ||
+        !Number.isFinite(candleClose) ||
+        !Number.isFinite(candleOpen)
+      ) {
+        continue;
+      }
+
+      // Detect the first completed 5M candle whose range crosses yesterday's level.
+      if (Number.isFinite(yesterdayHigh) && previousHigh < yesterdayHigh && candleHigh >= yesterdayHigh) {
+        events.push({
+          dateKey: getISTDateKey(candleTime),
+          symbol,
+          type: 'HIGH',
+          level: yesterdayHigh,
+          price: candleClose,
+          fiveMinMove: ((candleHigh - candleLow) / candleLow) * 100,
+          eventTime: candleTime
+        });
+      }
+
+      if (Number.isFinite(yesterdayLow) && previousLow > yesterdayLow && candleLow <= yesterdayLow) {
+        events.push({
+          dateKey: getISTDateKey(candleTime),
+          symbol,
+          type: 'LOW',
+          level: yesterdayLow,
+          price: candleClose,
+          fiveMinMove: ((candleHigh - candleLow) / candleLow) * 100,
+          eventTime: candleTime
+        });
+      }
+    }
+
+    return events;
+  }
+
+  let yesterdayBreakoutDisplayCount = BREAKOUT_DISPLAY_PAGE_SIZE;
+
+  function getDisplayableYesterdayBreakouts(events) {
+    return events
+      .slice()
+      .sort((a, b) => Number(b.eventTime) - Number(a.eventTime))
+      .filter(e => Number(e.price) <= MAX_BREAKOUT_DISPLAY_PRICE);
+  }
+
+  function renderYesterdayBreakouts(events, resetPagination = false) {
+    if (resetPagination) {
+      yesterdayBreakoutDisplayCount = BREAKOUT_DISPLAY_PAGE_SIZE;
+    }
+
+    const filteredEvents = getDisplayableYesterdayBreakouts(events);
+    const rows = filteredEvents.slice(0, yesterdayBreakoutDisplayCount);
+
+    let html = '';
+
+    if (rows.length === 0) {
+      html = `
+        <tr>
+          <td colspan="6" style="text-align: center;" class="small">
+            No yesterday high/low breakouts at or below $5 detected today.
+          </td>
+        </tr>`;
+    } else {
+      rows.forEach(e => {
+        const isHigh = e.type === 'HIGH';
+        const cls = isHigh ? 'breakout-buy' : 'breakout-sell';
+        const arrow = isHigh ? '🔼 HIGH' : '🔽 LOW';
+        const active = e.status === 'ACTIVE';
+
+        html += `
+          <tr>
+            <td class="small">${formatISTDateTime(e.eventTime)}</td>
+            <td>${getBinanceLink(e.symbol)}</td>
+            <td><span class="${cls}">${arrow}</span></td>
+            <td>${Number(e.level).toPrecision(8)}</td>
+            <td>${Number(e.price).toPrecision(8)}</td>
+            <td>
+              <span class="${active ? 'breakout-buy' : 'breakout-sell'}">
+                ${active ? '🟢 ACTIVE' : '🔴 INACTIVE'}
+              </span>
+            </td>
+          </tr>`;
+      });
+    }
+
+    document.getElementById('yesterdayBreakouts').innerHTML = html;
+
+    const loadMoreButton =
+      document.getElementById('loadMoreYesterdayBreakoutsBtn');
+
+    if (loadMoreButton) {
+      const hasMore =
+        yesterdayBreakoutDisplayCount < filteredEvents.length;
+
+      loadMoreButton.style.display =
+        hasMore ? 'inline-block' : 'none';
+
+      if (hasMore) {
+        const remaining =
+          filteredEvents.length - yesterdayBreakoutDisplayCount;
+
+        loadMoreButton.textContent =
+          `⬇ Load More (${Math.min(
+            BREAKOUT_DISPLAY_PAGE_SIZE,
+            remaining
+          )} more)`;
+      }
+    }
+  }
+
+  function loadMoreYesterdayBreakouts() {
+    yesterdayBreakoutDisplayCount += BREAKOUT_DISPLAY_PAGE_SIZE;
+
+    const events = loadYesterdayBreakoutMemory()
+      .filter(e => e && e.dateKey === getISTDateKey());
+
+    renderYesterdayBreakouts(events, false);
+  }
+
+  function updateYesterdayBreakoutSection(currentPrices = {}) {
+    const events = updateYesterdayBreakoutStatuses(currentPrices)
+      .sort((a, b) => Number(b.eventTime) - Number(a.eventTime));
+
+    renderYesterdayBreakouts(events, true);
+    document.getElementById('yesterdayBreakoutLoader').style.display = 'none';
+    document.getElementById('yesterdayBreakoutTable').style.display = 'table';
+  }
+
   async function fetchData() {
     try {
       // 1. Fetch Binance Futures 24H tickers
@@ -1298,6 +1783,8 @@
         document.getElementById('fiveMinSpikes').innerHTML =
           '<tr><td colspan="10" style="text-align: center;" class="small">No active data.</td></tr>';
 
+        renderYesterdayBreakouts([], true);
+
         document.getElementById('gainersLoader').style.display = 'none';
         document.getElementById('gainersTable').style.display = 'table';
 
@@ -1319,6 +1806,9 @@
         document.getElementById('fiveMinSpikeLoader').style.display = 'none';
         document.getElementById('fiveMinSpikeTable').style.display = 'table';
 
+        document.getElementById('yesterdayBreakoutLoader').style.display = 'none';
+        document.getElementById('yesterdayBreakoutTable').style.display = 'table';
+
         return;
       }
 
@@ -1332,6 +1822,8 @@
       let current1hData = [];
       let previous1hData = [];
       let fiveMinSpikeData = [];
+      let yesterdayBreakoutData = [];
+      let currentPrices = {};
 
       // Fetch data in parallel for all filtered coins.
       // 5M, 1D and 5M requests for each coin are launched together.
@@ -1411,6 +1903,26 @@
             }
           }
 
+          // ------------------------------------------------------------
+          // Yesterday's HIGH / LOW breakout detector
+          // ------------------------------------------------------------
+          // k1d[-2] is the previous completed UTC daily candle, which is
+          // the "yesterday" reference used by Binance Futures.
+          if (k1d && k1d.length >= 2 && k5 && k5.length >= 2) {
+            const yesterdayCandle = k1d[k1d.length - 2];
+            const yesterdayHigh = parseFloat(yesterdayCandle[2]);
+            const yesterdayLow = parseFloat(yesterdayCandle[3]);
+
+            yesterdayBreakoutData.push(
+              ...detectYesterdayBreakouts(
+                symbol,
+                k5,
+                yesterdayHigh,
+                yesterdayLow
+              )
+            );
+          }
+
           let indiaPrice = null;
           let londonPrice = null;
           let nyPrice = null;
@@ -1433,6 +1945,8 @@
 
           let current =
             parseFloat(k5[k5.length - 1][4]);
+
+          currentPrices[symbol] = current;
 
           let indiaChange =
             indiaPrice
@@ -1648,6 +2162,31 @@
       document.getElementById('rankedMovers').innerHTML =
         rhtml;
 
+      // Save the latest complete scanner snapshot so the daily PDF
+      // can include the non-historical panels even after the page
+      // has continued refreshing.
+      saveDailySummary({
+        current4h: current4hData
+          .slice()
+          .sort((a, b) => b.absChange - a.absChange)
+          .slice(0, 5),
+        previous4h: previous4hData
+          .slice()
+          .sort((a, b) => b.absChange - a.absChange)
+          .slice(0, 5),
+        current1h: current1hData
+          .slice()
+          .sort((a, b) => b.absChange - a.absChange)
+          .slice(0, 5),
+        previous1h: previous1hData
+          .slice()
+          .sort((a, b) => b.absChange - a.absChange)
+          .slice(0, 5),
+        gainers: gainers,
+        losers: losers,
+        rankedMovers: rankedMovers
+      });
+
       // ------------------------------------------------------------
       // Render 5-Minute Momentum Spikes
       // ------------------------------------------------------------
@@ -1662,6 +2201,10 @@
 
       renderFiveMinSpikes(rememberedFiveMinSpikes, false);
       updateHistoryStatus();
+
+      // Merge and render yesterday's high/low breakout events.
+      mergeYesterdayBreakouts(yesterdayBreakoutData);
+      updateYesterdayBreakoutSection(currentPrices);
 
       document.getElementById('fiveMinSpikeLoader').style.display =
         'none';
