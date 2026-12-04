@@ -1029,15 +1029,17 @@
   }
 
 
+  // Trading-day boundary: 05:30 Asia/Kolkata (00:00 UTC).
+  // The UTC calendar date is therefore the trading-session date key.
+  // Example: 01:00 IST on Dec 4 is still part of the Dec 3 session.
   function getISTDateKey(timestamp = Date.now()) {
-    const ist = new Date(timestamp + (5.5 * 60 * 60 * 1000));
-    return ist.toISOString().slice(0, 10);
+    return new Date(timestamp).toISOString().slice(0, 10);
   }
 
   function getISTDayStart(timestamp = Date.now()) {
-    const ist = new Date(timestamp + (5.5 * 60 * 60 * 1000));
-    ist.setUTCHours(5, 30, 0, 0);
-    return ist.getTime() - (5.5 * 60 * 60 * 1000);
+    const start = new Date(timestamp);
+    start.setUTCHours(0, 0, 0, 0);
+    return start.getTime();
   }
 
   function loadDailyHistory() {
