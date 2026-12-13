@@ -722,14 +722,11 @@
   }
 
   function getStartTime() {
-    let now = new Date();
-    let istOffset = 5.5 * 60 * 60 * 1000;
-    let utc = now.getTime() + now.getTimezoneOffset() * 60000;
-    let ist = new Date(utc + istOffset);
-
-    ist.setHours(5, 30, 0, 0);
-
-    return ist.getTime();
+    // 05:30 AM IST is exactly 00:00:00.000 UTC, so UTC midnight always
+    // corresponds to the active 05:30 AM IST trading-day start (even after 00:00 IST).
+    const now = new Date();
+    now.setUTCHours(0, 0, 0, 0);
+    return now.getTime();
   }
 
   function getUTCSessionTime(hour, minute) {
@@ -877,14 +874,14 @@
 
 
   function getISTDateKey(timestamp = Date.now()) {
-    const ist = new Date(timestamp + (5.5 * 60 * 60 * 1000));
-    return ist.toISOString().slice(0, 10);
+    // Trading day runs 05:30 IST -> 05:30 IST next day (= UTC calendar date).
+    return new Date(timestamp).toISOString().slice(0, 10);
   }
 
   function getISTDayStart(timestamp = Date.now()) {
-    const ist = new Date(timestamp + (5.5 * 60 * 60 * 1000));
-    ist.setUTCHours(5, 30, 0, 0);
-    return ist.getTime() - (5.5 * 60 * 60 * 1000);
+    const start = new Date(timestamp);
+    start.setUTCHours(0, 0, 0, 0);
+    return start.getTime();
   }
 
   function loadDailyHistory() {
