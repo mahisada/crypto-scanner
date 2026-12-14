@@ -456,6 +456,9 @@
         <button id="downloadPdfBtn" class="history-btn pdf" onclick="downloadTodayHistoryPDF()">
           📥 Download Today's PDF
         </button>
+        <button id="downloadYestPdfBtn" class="history-btn secondary" onclick="downloadYesterdayHistoryPDF()">
+          📥 Download Yesterday's PDF
+        </button>
       </div>
 
       <div id="historyStatus" class="small history-status">
@@ -1233,7 +1236,198 @@
         finalY
       );
 
+      const rankedList = Array.isArray(window.latestRankedMovers) ? window.latestRankedMovers : [];
+      if (rankedList.length > 0) {
+        _appendRankedTableToPDF(doc, rankedList, 'Ranked Top Movers (Sorted by |Daily Return| since 05:30 AM IST)', finalY + 8);
+      }
+
       doc.save(`5M_Momentum_History_${getISTDateKey()}.pdf`);
+    }
+
+    function _appendRankedTableToPDF(doc, rankedList, title, startY) {
+      let y = startY;
+      if (y > 170) {
+        doc.addPage();
+        y = 16;
+      }
+      doc.setFontSize(12);
+      doc.text(title, 14, y);
+
+      const rankedRows = rankedList.map((c, idx) => [
+        idx + 1,
+        c.symbol,
+        c.side,
+        `${c.change >= 0 ? '+' : ''}${Number(c.change).toFixed(2)}%`,
+        c.yesterdayChange !== undefined ? `${c.yesterdayChange >= 0 ? '+' : ''}${Number(c.yesterdayChange).toFixed(2)}%` : '--',
+        c.boundaryDistance !== undefined ? `${Number(c.boundaryDistance).toFixed(2)}%` : '--',
+        formatVolume(c.volume)
+      ]);
+
+      doc.autoTable({
+        startY: y + 4,
+        head: [['Rank', 'Symbol', 'Side', 'Session Change', 'Prev Day Change', 'Boundary Dist', '24H Vol']],
+        body: rankedRows,
+        theme: 'grid',
+        styles: { fontSize: 7.5, cellPadding: 2 },
+        headStyles: { fontSize: 7.5, fontStyle: 'bold' },
+        didParseCell: function (data) {
+          if (data.section === 'body' && data.column.index === 2) {
+            data.cell.styles.textColor = data.cell.raw === 'BUY' ? [0, 150, 80] : [210, 30, 60];
+            data.cell.styles.fontStyle = 'bold';
+          }
+        }
+      });
+    }
+
+    async function downloadYesterdayHistoryPDF() {
+      if (!window.jspdf || !window.jspdf.jsPDF) {
+        alert('PDF library is not available. Check your internet connection and reload the page.');
+        return;
+      }
+
+      const btn = document.getElementById('downloadYestPdfBtn');
+      const status = document.getElementById('historyStatus');
+      if (btn) btn.disabled = true;
+      if (status) status.textContent = 'Fetching yesterday (05:30 AM → 04:59 AM IST) data...';
+
+      try {
+        const todayStartMs = getISTDayStart();
+        const yestStartMs = todayStartMs - (24 * 60 * 60 * 1000);
+        const yestEndMs = todayStartMs - (30 * 60 * 1000) - 1; // 04:59:59.999 AM IST
+        const yestDateKey = getISTDateKey(yestStartMs);
+
+        const ticker = await fetchJSONWithTimeout('https://fapi.binance.com/fapi/v1/ticker/24hr', 10000);
+        const coins = ticker
+          .filter(c =>
+            c.symbol.endsWith('USDT') &&
+            parseFloat(c.quoteVolume) >= MIN_VOLUME_USDT &&
+            !ignoredCoins.includes(c.symbol)
+          )
+          .sort((a, b) => parseFloat(b.quoteVolume) - parseFloat(a.quoteVolume))
+          .slice(0, 50);
+
+        const yestSpikes = [];
+        const yestMovers = [];
+        let completed = 0;
+
+        await Promise.all(coins.map(async coin => {
+          try {
+            const k5 = await fetchJSONWithTimeout(
+              `https://fapi.binance.com/fapi/v1/klines?symbol=${coin.symbol}&interval=5m&startTime=${yestStartMs}&endTime=${yestEndMs}&limit=500`,
+              10000
+            );
+            if (Array.isArray(k5) && k5.length > 0) {
+              const startPrice = parseFloat(k5[0][1]);
+              const endPrice = parseFloat(k5[k5.length - 1][4]);
+              if (Number.isFinite(startPrice) && Number.isFinite(endPrice) && startPrice > 0) {
+                const change = ((endPrice - startPrice) / startPrice) * 100;
+                yestMovers.push({
+                  symbol: coin.symbol,
+                  side: change >= 0 ? 'BUY' : 'SELL',
+                  change,
+                  absChange: Math.abs(change),
+                  volume: parseFloat(coin.quoteVolume)
+                });
+              }
+
+              k5.forEach(candle => {
+                const candleTime = Number(candle[0]);
+                const open = parseFloat(candle[1]);
+                const high = parseFloat(candle[2]);
+                const low = parseFloat(candle[3]);
+                const close = parseFloat(candle[4]);
+                if (Number.isFinite(open) && Number.isFinite(high) && Number.isFinite(low) && Number.isFinite(close) && low > 0) {
+                  const range = ((high - low) / low) * 100;
+                  if (range >= FIVE_MIN_RANGE_THRESHOLD) {
+                    yestSpikes.push({
+                      symbol: coin.symbol,
+                      range,
+                      direction: close >= open ? 'UP' : 'DOWN',
+                      open,
+                      high,
+                      low,
+                      close,
+                      candleTime
+                    });
+                  }
+                }
+              });
+            }
+          } catch (e) {
+            console.error(`Yesterday fetch failed for ${coin.symbol}:`, e);
+          } finally {
+            completed++;
+            if (status) status.textContent = `Fetching yesterday's data... ${completed}/${coins.length} coins`;
+          }
+        }));
+
+        yestSpikes.sort((a, b) => (b.candleTime !== a.candleTime ? b.candleTime - a.candleTime : b.range - a.range));
+        yestMovers.sort((a, b) => b.absChange - a.absChange);
+        const topRanked = yestMovers.slice(0, 16);
+
+        const { jsPDF } = window.jspdf;
+        const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
+
+        doc.setFontSize(16);
+        doc.text(`Yesterday's 5-Minute Momentum Spike History (${yestDateKey})`, 14, 14);
+        doc.setFontSize(9);
+        doc.text(
+          `Session: 05:30 AM IST → 04:59 AM IST | Range ≥ ${FIVE_MIN_RANGE_THRESHOLD.toFixed(1)}% | Volume filter: ≥ $${(MIN_VOLUME_USDT / 1000000).toFixed(0)}M`,
+          14,
+          21
+        );
+
+        const rows = yestSpikes.map((c, i) => [
+          i + 1,
+          c.symbol,
+          `${Number(c.range).toFixed(2)}%`,
+          c.direction,
+          Number(c.open).toString(),
+          Number(c.high).toString(),
+          Number(c.low).toString(),
+          Number(c.close).toString(),
+          new Date(c.candleTime).toLocaleString('en-IN', {
+            timeZone: 'Asia/Kolkata',
+            day: '2-digit',
+            month: '2-digit',
+            hour: '2-digit',
+            minute: '2-digit'
+          })
+        ]);
+
+        doc.autoTable({
+          startY: 27,
+          head: [['#', 'Symbol', '5M Range', 'Direction', 'Open', 'High', 'Low', 'Close', 'Candle Time (IST)']],
+          body: rows.length ? rows : [['-', 'No spikes >= ' + FIVE_MIN_RANGE_THRESHOLD.toFixed(1) + '%', '-', '-', '-', '-', '-', '-', '-']],
+          theme: 'grid',
+          styles: { fontSize: 7, cellPadding: 1.8 },
+          headStyles: { fontSize: 7, fontStyle: 'bold' },
+          didParseCell: function (data) {
+            if (data.section === 'body' && data.column.index === 3) {
+              data.cell.styles.textColor = data.cell.raw === 'UP' ? [0, 150, 80] : [210, 30, 60];
+              data.cell.styles.fontStyle = 'bold';
+            }
+          }
+        });
+
+        const finalY = doc.lastAutoTable ? doc.lastAutoTable.finalY + 7 : 35;
+        doc.setFontSize(8);
+        const up = yestSpikes.filter(c => c.direction === 'UP').length;
+        const down = yestSpikes.length - up;
+        doc.text(`Total spikes: ${yestSpikes.length} | UP: ${up} | DOWN: ${down}`, 14, finalY);
+
+        if (topRanked.length > 0) {
+          _appendRankedTableToPDF(doc, topRanked, `Yesterday's Ranked Top Movers (05:30 AM → 04:59 AM IST)`, finalY + 8);
+        }
+
+        doc.save(`5M_Momentum_Yesterday_${yestDateKey}.pdf`);
+        updateHistoryStatus('yesterday PDF downloaded');
+      } catch (e) {
+        console.error('Yesterday PDF failed:', e);
+        alert('Failed to generate yesterday PDF.');
+      } finally {
+        if (btn) btn.disabled = false;
+      }
     }
 
     function mergeFiveMinSpikeMemory(newSpikes) {
@@ -1657,6 +1851,7 @@
 
         let rankedMovers =
           allMovers.slice(0, 10);
+        window.latestRankedMovers = rankedMovers;
 
         let rhtml = '';
 
