@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -21,6 +22,7 @@
       --text-muted: #8b9bb4;
       --hover-bg: rgba(56, 189, 248, 0.05);
     }
+
 
     * {
       box-sizing: border-box;
@@ -160,9 +162,17 @@
       border-bottom: 1px solid rgba(255, 255, 255, 0.05);
     }
 
-    .panel-title.gainers { color: var(--positive-neon); }
-    .panel-title.losers { color: var(--negative-neon); }
-    .panel-title.momentum { color: var(--primary-neon); }
+    .panel-title.gainers {
+      color: var(--positive-neon);
+    }
+
+    .panel-title.losers {
+      color: var(--negative-neon);
+    }
+
+    .panel-title.momentum {
+      color: var(--primary-neon);
+    }
 
     .panel-title.exploding {
       color: #ff9100;
@@ -174,7 +184,8 @@
       text-align: left;
     }
 
-    th, td {
+    th,
+    td {
       padding: 9px 10px;
       font-size: 0.82rem;
       border-bottom: 1px solid rgba(255, 255, 255, 0.04);
@@ -329,8 +340,13 @@
     }
 
     @keyframes spin {
-      0% { transform: rotate(0deg); }
-      100% { transform: rotate(360deg); }
+      0% {
+        transform: rotate(0deg);
+      }
+
+      100% {
+        transform: rotate(360deg);
+      }
     }
 
     .history-controls {
@@ -393,7 +409,6 @@
         width: 100%;
       }
     }
-
   </style>
 
   <!-- PDF generation for Daily 5M Momentum History -->
@@ -403,595 +418,602 @@
 </head>
 
 <body>
-<div class="container">
+  <div class="container">
 
-  <header>
-    <h1>🚀 Momentum Scanner PRO</h1>
-    <div class="subtitle">Live Strategy Scanned Movers & Structure</div>
-    <div class="status-bar">
-      <div class="pulse-dot"></div>
-      <div id="lastUpdated">Initializing scanner...</div>
-    </div>
-  </header>
+    <header>
+      <h1>🚀 Momentum Scanner PRO</h1>
+      <div class="subtitle">Live Strategy Scanned Movers & Structure</div>
+      <div class="status-bar">
+        <div class="pulse-dot"></div>
+        <div id="lastUpdated">Initializing scanner...</div>
+      </div>
+    </header>
 
-  <!-- Ignored List Badge Panel -->
-  <div class="ignore-panel">
-    <div class="ignore-title">Ignored Coins:</div>
-    <div class="ignore-tags" id="ignoredTags">
-      <span class="small">Loading settings...</span>
+    <!-- Ignored List Badge Panel -->
+    <div class="ignore-panel">
+      <div class="ignore-title">Ignored Coins:</div>
+      <div class="ignore-tags" id="ignoredTags">
+        <span class="small">Loading settings...</span>
+      </div>
     </div>
+
+    <!-- NEW: 1-Minute Sudden Spike Panel -->
+    <div class="panel">
+      <div class="panel-title exploding">
+        <span>🔥 5-Minute Momentum Spikes</span>
+        <span class="small" style="font-weight: normal; font-size: 0.8rem;">
+          (Last 12 completed 5M candles + 60-minute memory, Latest first, Range ≥ 3%)
+        </span>
+      </div>
+
+      <div class="history-controls">
+        <button id="showHistoryBtn" class="history-btn" onclick="showTodayHistory()">
+          📊 Today's History
+        </button>
+        <button id="backfillHistoryBtn" class="history-btn secondary" onclick="backfillTodayHistory()">
+          🔄 Backfill 5:30 AM IST
+        </button>
+        <button id="downloadPdfBtn" class="history-btn pdf" onclick="downloadTodayHistoryPDF()">
+          📥 Download Today's PDF
+        </button>
+      </div>
+
+      <div id="historyStatus" class="small history-status">
+        Today's history is built incrementally in this browser.
+      </div>
+
+      <div id="fiveMinSpikeLoader" class="loading-container">
+        <div class="spinner"></div>
+        <div>Scanning completed 5-minute candles...</div>
+      </div>
+
+      <table id="fiveMinSpikeTable" style="display: none;">
+        <thead>
+          <tr>
+            <th>Rank</th>
+            <th>Symbol</th>
+            <th>5M Range</th>
+            <th>Direction</th>
+            <th>Open</th>
+            <th>High</th>
+            <th>Low</th>
+            <th>Close</th>
+            <th>Candle Time</th>
+            <th>Age</th>
+          </tr>
+        </thead>
+        <tbody id="fiveMinSpikes"></tbody>
+      </table>
+    </div>
+
+    <!-- 4H Movers (Current + Previous side-by-side) -->
+    <div class="grid-2">
+      <!-- Current 4H Movers Panel -->
+      <div class="panel">
+        <div class="panel-title" style="color: #7c4dff;">
+          <span>⚡ Current 4H Top Movers (Absolute Return)</span>
+          <span class="small" style="font-weight: normal; font-size: 0.8rem;">(Top 5 by absolute % change in current 4h
+            candle)</span>
+        </div>
+        <div id="current4hLoader" class="loading-container">
+          <div class="spinner"></div>
+          <div>Analyzing current 4H candle metrics...</div>
+        </div>
+        <table id="current4hTable" style="display: none;">
+          <thead>
+            <tr>
+              <th>Symbol</th>
+              <th>Side</th>
+              <th>4H Change</th>
+              <th>24H Vol</th>
+            </tr>
+          </thead>
+          <tbody id="current4h"></tbody>
+        </table>
+      </div>
+
+      <!-- Previous 4H Movers Panel -->
+      <div class="panel">
+        <div class="panel-title" style="color: #ff4081;">
+          <span>⌛ Previous 4H Top Movers (Completed Candle)</span>
+          <span class="small" style="font-weight: normal; font-size: 0.8rem;">(Top 5 by absolute % change in previous
+            full 4h candle)</span>
+        </div>
+        <div id="previous4hLoader" class="loading-container">
+          <div class="spinner"></div>
+          <div>Analyzing previous 4H candle metrics...</div>
+        </div>
+        <table id="previous4hTable" style="display: none;">
+          <thead>
+            <tr>
+              <th>Symbol</th>
+              <th>Side</th>
+              <th>Prev 4H Change</th>
+              <th>24H Vol</th>
+            </tr>
+          </thead>
+          <tbody id="previous4h"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- 1H Movers (Current + Previous side-by-side) -->
+    <div class="grid-2">
+      <!-- Current 1H Movers Panel -->
+      <div class="panel">
+        <div class="panel-title" style="color: #00e5ff;">
+          <span>⚡ Current 1H Top Movers (Absolute Return)</span>
+          <span class="small" style="font-weight: normal; font-size: 0.8rem;">(Top 5 by absolute % change in current 1h
+            candle)</span>
+        </div>
+        <div id="current1hLoader" class="loading-container">
+          <div class="spinner"></div>
+          <div>Analyzing current 1H candle metrics...</div>
+        </div>
+        <table id="current1hTable" style="display: none;">
+          <thead>
+            <tr>
+              <th>Symbol</th>
+              <th>Side</th>
+              <th>1H Change</th>
+              <th>24H Vol</th>
+            </tr>
+          </thead>
+          <tbody id="current1h"></tbody>
+        </table>
+      </div>
+
+      <!-- Previous 1H Movers Panel -->
+      <div class="panel">
+        <div class="panel-title" style="color: #ffb74d;">
+          <span>⌛ Previous 1H Top Movers (Completed Candle)</span>
+          <span class="small" style="font-weight: normal; font-size: 0.8rem;">(Top 5 by absolute % change in previous
+            full 1h candle)</span>
+        </div>
+        <div id="previous1hLoader" class="loading-container">
+          <div class="spinner"></div>
+          <div>Analyzing previous 1H candle metrics...</div>
+        </div>
+        <table id="previous1hTable" style="display: none;">
+          <thead>
+            <tr>
+              <th>Symbol</th>
+              <th>Side</th>
+              <th>Prev 1H Change</th>
+              <th>24H Vol</th>
+            </tr>
+          </thead>
+          <tbody id="previous1h"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Top Movers Ranked Panel -->
+    <div class="panel">
+      <div class="panel-title momentum">
+        <span>🔥 Ranked Top Movers (TOP_COUNT = 10)</span>
+        <span class="small" style="font-weight: normal; font-size: 0.8rem;">(Sorted by absolute daily return since 5:30
+          IST)</span>
+      </div>
+      <table>
+        <thead>
+          <tr>
+            <th>Rank</th>
+            <th>Symbol</th>
+            <th>Side</th>
+            <th>Daily Change</th>
+            <th>Yesterday Change</th>
+            <th>Boundary Distance</th>
+            <th>24H Vol</th>
+          </tr>
+        </thead>
+        <tbody id="rankedMovers"></tbody>
+      </table>
+    </div>
+
+    <!-- Gainers & Losers (side-by-side) -->
+    <div class="grid-2">
+      <!-- Gainers Panel -->
+      <div class="panel">
+        <div class="panel-title gainers">
+          <span>📈 Top Strategy Gainers</span>
+          <span class="small" style="font-weight: normal; font-size: 0.8rem;">(Change since 05:30 IST, Vol &ge;
+            90M)</span>
+        </div>
+        <div id="gainersLoader" class="loading-container">
+          <div class="spinner"></div>
+          <div>Analyzing live contract metrics...</div>
+        </div>
+        <table id="gainersTable" style="display: none;">
+          <thead>
+            <tr>
+              <th>Symbol</th>
+              <th>Change</th>
+              <th>London</th>
+              <th>New York</th>
+              <th>Dist High</th>
+              <th>24H Vol</th>
+            </tr>
+          </thead>
+          <tbody id="gainers"></tbody>
+        </table>
+      </div>
+
+      <!-- Losers Panel -->
+      <div class="panel">
+        <div class="panel-title losers">
+          <span>📉 Top Strategy Losers</span>
+          <span class="small" style="font-weight: normal; font-size: 0.8rem;">(Change since 05:30 IST, Vol &ge;
+            90M)</span>
+        </div>
+        <div id="losersLoader" class="loading-container">
+          <div class="spinner"></div>
+          <div>Analyzing live contract metrics...</div>
+        </div>
+        <table id="losersTable" style="display: none;">
+          <thead>
+            <tr>
+              <th>Symbol</th>
+              <th>Change</th>
+              <th>London</th>
+              <th>New York</th>
+              <th>Dist Low</th>
+              <th>24H Vol</th>
+            </tr>
+          </thead>
+          <tbody id="losers"></tbody>
+        </table>
+      </div>
+    </div>
+
   </div>
 
-  <!-- NEW: 1-Minute Sudden Spike Panel -->
-  <div class="panel">
-    <div class="panel-title exploding">
-      <span>🔥 5-Minute Momentum Spikes</span>
-      <span class="small" style="font-weight: normal; font-size: 0.8rem;">
-        (Last 12 completed 5M candles + 60-minute memory, Latest first, Range ≥ 4%)
-      </span>
-    </div>
+  <script>
+    // Default list of ignored coins - will be updated from ignored_coins.txt if available
+    let ignoredCoins = ["BTCUSDT", "ETCUSDT", "XAUUSDT", "SOLUSDT", "XAGUSDT"];
 
-    <div class="history-controls">
-      <button id="showHistoryBtn" class="history-btn" onclick="showTodayHistory()">
-        📊 Today's History
-      </button>
-      <button id="backfillHistoryBtn" class="history-btn secondary" onclick="backfillTodayHistory()">
-        🔄 Backfill 5:30 AM IST
-      </button>
-      <button id="downloadPdfBtn" class="history-btn pdf" onclick="downloadTodayHistoryPDF()">
-        📥 Download Today's PDF
-      </button>
-    </div>
+    const MIN_VOLUME_USDT = 50000000;
 
-    <div id="historyStatus" class="small history-status">
-      Today's history is built incrementally in this browser.
-    </div>
+    // 5-minute momentum-spike settings
+    const FIVE_MIN_RANGE_THRESHOLD = 3.0;
+    const FIVE_MIN_LOOKBACK_CANDLES = 12;
+    const FIVE_MIN_MEMORY_MINUTES = 60;
+    const MAX_FIVE_MIN_SPIKES = 20;
+    const FIVE_MIN_MEMORY_KEY = 'momentumScanner_5m_spikes_v1';
+    const DAILY_HISTORY_KEY = 'momentumScanner_5m_daily_history_v1';
+    const DAILY_HISTORY_RETENTION_DAYS = 7;
 
-    <div id="fiveMinSpikeLoader" class="loading-container">
-      <div class="spinner"></div>
-      <div>Scanning completed 5-minute candles...</div>
-    </div>
-
-    <table id="fiveMinSpikeTable" style="display: none;">
-      <thead>
-        <tr>
-          <th>Rank</th>
-          <th>Symbol</th>
-          <th>5M Range</th>
-          <th>Direction</th>
-          <th>Open</th>
-          <th>High</th>
-          <th>Low</th>
-          <th>Close</th>
-          <th>Candle Time</th>
-          <th>Age</th>
-        </tr>
-      </thead>
-      <tbody id="fiveMinSpikes"></tbody>
-    </table>
-  </div>
-
-  <!-- 4H Movers (Current + Previous side-by-side) -->
-  <div class="grid-2">
-  <!-- Current 4H Movers Panel -->
-  <div class="panel">
-    <div class="panel-title" style="color: #7c4dff;">
-      <span>⚡ Current 4H Top Movers (Absolute Return)</span>
-      <span class="small" style="font-weight: normal; font-size: 0.8rem;">(Top 5 by absolute % change in current 4h candle)</span>
-    </div>
-    <div id="current4hLoader" class="loading-container">
-      <div class="spinner"></div>
-      <div>Analyzing current 4H candle metrics...</div>
-    </div>
-    <table id="current4hTable" style="display: none;">
-      <thead>
-        <tr>
-          <th>Symbol</th>
-          <th>Side</th>
-          <th>4H Change</th>
-          <th>24H Vol</th>
-        </tr>
-      </thead>
-      <tbody id="current4h"></tbody>
-    </table>
-  </div>
-
-  <!-- Previous 4H Movers Panel -->
-  <div class="panel">
-    <div class="panel-title" style="color: #ff4081;">
-      <span>⌛ Previous 4H Top Movers (Completed Candle)</span>
-      <span class="small" style="font-weight: normal; font-size: 0.8rem;">(Top 5 by absolute % change in previous full 4h candle)</span>
-    </div>
-    <div id="previous4hLoader" class="loading-container">
-      <div class="spinner"></div>
-      <div>Analyzing previous 4H candle metrics...</div>
-    </div>
-    <table id="previous4hTable" style="display: none;">
-      <thead>
-        <tr>
-          <th>Symbol</th>
-          <th>Side</th>
-          <th>Prev 4H Change</th>
-          <th>24H Vol</th>
-        </tr>
-      </thead>
-      <tbody id="previous4h"></tbody>
-    </table>
-  </div>
-  </div>
-
-  <!-- 1H Movers (Current + Previous side-by-side) -->
-  <div class="grid-2">
-  <!-- Current 1H Movers Panel -->
-  <div class="panel">
-    <div class="panel-title" style="color: #00e5ff;">
-      <span>⚡ Current 1H Top Movers (Absolute Return)</span>
-      <span class="small" style="font-weight: normal; font-size: 0.8rem;">(Top 5 by absolute % change in current 1h candle)</span>
-    </div>
-    <div id="current1hLoader" class="loading-container">
-      <div class="spinner"></div>
-      <div>Analyzing current 1H candle metrics...</div>
-    </div>
-    <table id="current1hTable" style="display: none;">
-      <thead>
-        <tr>
-          <th>Symbol</th>
-          <th>Side</th>
-          <th>1H Change</th>
-          <th>24H Vol</th>
-        </tr>
-      </thead>
-      <tbody id="current1h"></tbody>
-    </table>
-  </div>
-
-  <!-- Previous 1H Movers Panel -->
-  <div class="panel">
-    <div class="panel-title" style="color: #ffb74d;">
-      <span>⌛ Previous 1H Top Movers (Completed Candle)</span>
-      <span class="small" style="font-weight: normal; font-size: 0.8rem;">(Top 5 by absolute % change in previous full 1h candle)</span>
-    </div>
-    <div id="previous1hLoader" class="loading-container">
-      <div class="spinner"></div>
-      <div>Analyzing previous 1H candle metrics...</div>
-    </div>
-    <table id="previous1hTable" style="display: none;">
-      <thead>
-        <tr>
-          <th>Symbol</th>
-          <th>Side</th>
-          <th>Prev 1H Change</th>
-          <th>24H Vol</th>
-        </tr>
-      </thead>
-      <tbody id="previous1h"></tbody>
-    </table>
-  </div>
-  </div>
-
-  <!-- Top Movers Ranked Panel -->
-  <div class="panel">
-    <div class="panel-title momentum">
-      <span>🔥 Ranked Top Movers (TOP_COUNT = 10)</span>
-      <span class="small" style="font-weight: normal; font-size: 0.8rem;">(Sorted by absolute daily return since 5:30 IST)</span>
-    </div>
-    <table>
-      <thead>
-        <tr>
-          <th>Rank</th>
-          <th>Symbol</th>
-          <th>Side</th>
-          <th>Daily Change</th>
-          <th>Yesterday Change</th>
-          <th>Boundary Distance</th>
-          <th>24H Vol</th>
-        </tr>
-      </thead>
-      <tbody id="rankedMovers"></tbody>
-    </table>
-  </div>
-
-  <!-- Gainers & Losers (side-by-side) -->
-  <div class="grid-2">
-  <!-- Gainers Panel -->
-  <div class="panel">
-    <div class="panel-title gainers">
-      <span>📈 Top Strategy Gainers</span>
-      <span class="small" style="font-weight: normal; font-size: 0.8rem;">(Change since 05:30 IST, Vol &ge; 90M)</span>
-    </div>
-    <div id="gainersLoader" class="loading-container">
-      <div class="spinner"></div>
-      <div>Analyzing live contract metrics...</div>
-    </div>
-    <table id="gainersTable" style="display: none;">
-      <thead>
-        <tr>
-          <th>Symbol</th>
-          <th>Change</th>
-          <th>London</th>
-          <th>New York</th>
-          <th>Dist High</th>
-          <th>24H Vol</th>
-        </tr>
-      </thead>
-      <tbody id="gainers"></tbody>
-    </table>
-  </div>
-
-  <!-- Losers Panel -->
-  <div class="panel">
-    <div class="panel-title losers">
-      <span>📉 Top Strategy Losers</span>
-      <span class="small" style="font-weight: normal; font-size: 0.8rem;">(Change since 05:30 IST, Vol &ge; 90M)</span>
-    </div>
-    <div id="losersLoader" class="loading-container">
-      <div class="spinner"></div>
-      <div>Analyzing live contract metrics...</div>
-    </div>
-    <table id="losersTable" style="display: none;">
-      <thead>
-        <tr>
-          <th>Symbol</th>
-          <th>Change</th>
-          <th>London</th>
-          <th>New York</th>
-          <th>Dist Low</th>
-          <th>24H Vol</th>
-        </tr>
-      </thead>
-      <tbody id="losers"></tbody>
-    </table>
-  </div>
-  </div>
-
-</div>
-
-<script>
-  // Default list of ignored coins - will be updated from ignored_coins.txt if available
-  let ignoredCoins = ["BTCUSDT", "ETCUSDT", "XAUUSDT", "SOLUSDT", "XAGUSDT"];
-
-  const MIN_VOLUME_USDT = 50000000;
-
-  // 5-minute momentum-spike settings
-  const FIVE_MIN_RANGE_THRESHOLD = 4.0;
-  const FIVE_MIN_LOOKBACK_CANDLES = 12;
-  const FIVE_MIN_MEMORY_MINUTES = 60;
-  const MAX_FIVE_MIN_SPIKES = 20;
-  const FIVE_MIN_MEMORY_KEY = 'momentumScanner_5m_spikes_v1';
-  const DAILY_HISTORY_KEY = 'momentumScanner_5m_daily_history_v1';
-  const DAILY_HISTORY_RETENTION_DAYS = 7;
-
-  // Prevent a slow/stalled network request from keeping the whole scanner
-  // on the loading screen indefinitely.
-  async function fetchJSONWithTimeout(url, timeoutMs = 10000) {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), timeoutMs);
-
-    try {
-      const response = await fetch(url, {
-        signal: controller.signal,
-        cache: 'no-store'
-      });
-
-      if (!response.ok) {
-        throw new Error(`HTTP ${response.status} for ${url}`);
-      }
-
-      return await response.json();
-    } finally {
-      clearTimeout(timer);
-    }
-  }
-
-  async function loadIgnoredCoins() {
-
-    try {
+    // Prevent a slow/stalled network request from keeping the whole scanner
+    // on the loading screen indefinitely.
+    async function fetchJSONWithTimeout(url, timeoutMs = 10000) {
       const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 3000);
+      const timer = setTimeout(() => controller.abort(), timeoutMs);
 
-      let response;
       try {
-        response = await fetch('./ignored_coins.txt', {
+        const response = await fetch(url, {
           signal: controller.signal,
           cache: 'no-store'
         });
+
+        if (!response.ok) {
+          throw new Error(`HTTP ${response.status} for ${url}`);
+        }
+
+        return await response.json();
       } finally {
         clearTimeout(timer);
       }
-
-      if (response.ok) {
-        let text = await response.text();
-
-        let parsed = text.split('\n')
-          .map(line => line.trim().toUpperCase())
-          .filter(line => line && !line.startsWith('#'));
-
-        if (parsed.length > 0) {
-          // Normalize names: e.g. BTCUSDT, B-ETC_USDT -> BTCUSDT, ETCUSDT
-          ignoredCoins = parsed.map(sym => sym.replace('B-', '').replace('_', ''));
-          console.log("Loaded ignored coins list from file:", ignoredCoins);
-        }
-      }
-    } catch (e) {
-      console.log("Could not load ignored_coins.txt, using defaults:", e);
     }
 
-    let tagsHtml = ignoredCoins.map(coin => `<span class="tag">${coin}</span>`).join('');
-    document.getElementById('ignoredTags').innerHTML =
-      tagsHtml || '<span class="small">None</span>';
-  }
+    async function loadIgnoredCoins() {
 
-  function getStartTime() {
-    // 05:30 AM IST is exactly 00:00:00.000 UTC, so UTC midnight always
-    // corresponds to the active 05:30 AM IST trading-day start (even after 00:00 IST).
-    const now = new Date();
-    now.setUTCHours(0, 0, 0, 0);
-    return now.getTime();
-  }
+      try {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 3000);
 
-  function getUTCSessionTime(hour, minute) {
-    let now = new Date();
-
-    return Date.UTC(
-      now.getUTCFullYear(),
-      now.getUTCMonth(),
-      now.getUTCDate(),
-      hour,
-      minute,
-      0,
-      0
-    );
-  }
-
-  function formatVolume(v) {
-    if (v >= 1000000000) {
-      return (v / 1000000000).toFixed(2) + 'B';
-    }
-
-    return (v / 1000000).toFixed(1) + 'M';
-  }
-
-  function getBinanceLink(symbol) {
-    return `<a class="btn-link" href="https://www.binance.com/en/futures/${symbol}" target="_blank">${symbol}</a>`;
-  }
-
-  function getHourlyCandles(k5) {
-    let hourly = [];
-    let currentHourKey = null;
-    let activeCandle = null;
-
-    for (let k of k5) {
-      let t = k[0];
-      let open = parseFloat(k[1]);
-      let high = parseFloat(k[2]);
-      let low = parseFloat(k[3]);
-      let close = parseFloat(k[4]);
-      let vol = parseFloat(k[5]);
-
-      let hourKey = Math.floor(t / 3600000);
-
-      if (hourKey !== currentHourKey) {
-        if (activeCandle !== null) {
-          hourly.push(activeCandle);
+        let response;
+        try {
+          response = await fetch('./ignored_coins.txt', {
+            signal: controller.signal,
+            cache: 'no-store'
+          });
+        } finally {
+          clearTimeout(timer);
         }
 
-        currentHourKey = hourKey;
+        if (response.ok) {
+          let text = await response.text();
 
-        activeCandle = {
-          open,
-          high,
-          low,
-          close,
-          volume: vol
-        };
-      } else {
-        activeCandle.high = Math.max(activeCandle.high, high);
-        activeCandle.low = Math.min(activeCandle.low, low);
-        activeCandle.close = close;
-        activeCandle.volume += vol;
-      }
-    }
+          let parsed = text.split('\n')
+            .map(line => line.trim().toUpperCase())
+            .filter(line => line && !line.startsWith('#'));
 
-    if (activeCandle !== null) {
-      hourly.push(activeCandle);
-    }
-
-    return hourly;
-  }
-
-  function get4HCandles(k5) {
-    let candles4h = [];
-    let current4hKey = null;
-    let activeCandle = null;
-
-    for (let k of k5) {
-      let t = k[0];
-      let open = parseFloat(k[1]);
-      let high = parseFloat(k[2]);
-      let low = parseFloat(k[3]);
-      let close = parseFloat(k[4]);
-      let vol = parseFloat(k[5]);
-
-      let hourKey = Math.floor(t / 14400000);
-
-      if (hourKey !== current4hKey) {
-        if (activeCandle !== null) {
-          candles4h.push(activeCandle);
+          if (parsed.length > 0) {
+            // Normalize names: e.g. BTCUSDT, B-ETC_USDT -> BTCUSDT, ETCUSDT
+            ignoredCoins = parsed.map(sym => sym.replace('B-', '').replace('_', ''));
+            console.log("Loaded ignored coins list from file:", ignoredCoins);
+          }
         }
-
-        current4hKey = hourKey;
-
-        activeCandle = {
-          open,
-          high,
-          low,
-          close,
-          volume: vol
-        };
-      } else {
-        activeCandle.high = Math.max(activeCandle.high, high);
-        activeCandle.low = Math.min(activeCandle.low, low);
-        activeCandle.close = close;
-        activeCandle.volume += vol;
+      } catch (e) {
+        console.log("Could not load ignored_coins.txt, using defaults:", e);
       }
+
+      let tagsHtml = ignoredCoins.map(coin => `<span class="tag">${coin}</span>`).join('');
+      document.getElementById('ignoredTags').innerHTML =
+        tagsHtml || '<span class="small">None</span>';
     }
 
-    if (activeCandle !== null) {
-      candles4h.push(activeCandle);
+    function getStartTime() {
+      // 05:30 AM IST is exactly 00:00:00.000 UTC, so UTC midnight always
+      // corresponds to the active 05:30 AM IST trading-day start (even after 00:00 IST).
+      const now = new Date();
+      now.setUTCHours(0, 0, 0, 0);
+      return now.getTime();
     }
 
-    return candles4h;
-  }
+    function getUTCSessionTime(hour, minute) {
+      let now = new Date();
 
-  function formatCandleTime(timestamp) {
-    return new Date(timestamp).toLocaleTimeString([], {
-      hour: '2-digit',
-      minute: '2-digit'
-    });
-  }
-
-  function loadFiveMinSpikeMemory() {
-    try {
-      const raw = localStorage.getItem(FIVE_MIN_MEMORY_KEY);
-      const parsed = raw ? JSON.parse(raw) : [];
-      return Array.isArray(parsed) ? parsed : [];
-    } catch (e) {
-      console.warn('Unable to read 5-minute spike memory:', e);
-      return [];
-    }
-  }
-
-  function saveFiveMinSpikeMemory(spikes) {
-    try {
-      localStorage.setItem(
-        FIVE_MIN_MEMORY_KEY,
-        JSON.stringify(spikes)
+      return Date.UTC(
+        now.getUTCFullYear(),
+        now.getUTCMonth(),
+        now.getUTCDate(),
+        hour,
+        minute,
+        0,
+        0
       );
-    } catch (e) {
-      console.warn('Unable to save 5-minute spike memory:', e);
     }
-  }
 
-
-  function getISTDateKey(timestamp = Date.now()) {
-    // Trading day runs 05:30 IST -> 05:30 IST next day (= UTC calendar date).
-    return new Date(timestamp).toISOString().slice(0, 10);
-  }
-
-  function getISTDayStart(timestamp = Date.now()) {
-    const start = new Date(timestamp);
-    start.setUTCHours(0, 0, 0, 0);
-    return start.getTime();
-  }
-
-  function loadDailyHistory() {
-    try {
-      const raw = localStorage.getItem(DAILY_HISTORY_KEY);
-      const parsed = raw ? JSON.parse(raw) : {};
-      return parsed && typeof parsed === 'object' ? parsed : {};
-    } catch (e) {
-      console.warn('Unable to read daily 5-minute history:', e);
-      return {};
-    }
-  }
-
-  function saveDailyHistory(history) {
-    try {
-      localStorage.setItem(DAILY_HISTORY_KEY, JSON.stringify(history));
-    } catch (e) {
-      console.warn('Unable to save daily 5-minute history:', e);
-    }
-  }
-
-  function pruneDailyHistory(history) {
-    const keepFrom = Date.now() - (DAILY_HISTORY_RETENTION_DAYS * 24 * 60 * 60 * 1000);
-    Object.keys(history).forEach(dateKey => {
-      const dayStart = getISTDayStart(
-        Date.parse(dateKey + 'T00:00:00Z')
-      );
-      if (!Number.isFinite(dayStart) || dayStart < keepFrom - 24 * 60 * 60 * 1000) {
-        delete history[dateKey];
+    function formatVolume(v) {
+      if (v >= 1000000000) {
+        return (v / 1000000000).toFixed(2) + 'B';
       }
-    });
-    return history;
-  }
 
-  function mergeDailyHistory(newSpikes) {
-    const history = pruneDailyHistory(loadDailyHistory());
-    const todayKey = getISTDateKey();
-
-    if (!Array.isArray(history[todayKey])) {
-      history[todayKey] = [];
+      return (v / 1000000).toFixed(1) + 'M';
     }
 
-    const byId = new Map();
-    history[todayKey].forEach(s => {
-      if (s && Number.isFinite(Number(s.candleTime))) {
-        byId.set(`${s.symbol}_${s.candleTime}`, s);
-      }
-    });
+    function getBinanceLink(symbol) {
+      return `<a class="btn-link" href="https://www.binance.com/en/futures/${symbol}" target="_blank">${symbol}</a>`;
+    }
 
-    newSpikes.forEach(s => {
-      if (s && Number.isFinite(Number(s.candleTime))) {
-        byId.set(`${s.symbol}_${s.candleTime}`, s);
-      }
-    });
+    function getHourlyCandles(k5) {
+      let hourly = [];
+      let currentHourKey = null;
+      let activeCandle = null;
 
-    history[todayKey] = Array.from(byId.values())
-      .filter(s => Number(s.candleTime) >= getISTDayStart())
-      .sort((a, b) => {
-        if (b.candleTime !== a.candleTime) {
-          return b.candleTime - a.candleTime;
+      for (let k of k5) {
+        let t = k[0];
+        let open = parseFloat(k[1]);
+        let high = parseFloat(k[2]);
+        let low = parseFloat(k[3]);
+        let close = parseFloat(k[4]);
+        let vol = parseFloat(k[5]);
+
+        let hourKey = Math.floor(t / 3600000);
+
+        if (hourKey !== currentHourKey) {
+          if (activeCandle !== null) {
+            hourly.push(activeCandle);
+          }
+
+          currentHourKey = hourKey;
+
+          activeCandle = {
+            open,
+            high,
+            low,
+            close,
+            volume: vol
+          };
+        } else {
+          activeCandle.high = Math.max(activeCandle.high, high);
+          activeCandle.low = Math.min(activeCandle.low, low);
+          activeCandle.close = close;
+          activeCandle.volume += vol;
         }
-        return Number(b.range) - Number(a.range);
+      }
+
+      if (activeCandle !== null) {
+        hourly.push(activeCandle);
+      }
+
+      return hourly;
+    }
+
+    function get4HCandles(k5) {
+      let candles4h = [];
+      let current4hKey = null;
+      let activeCandle = null;
+
+      for (let k of k5) {
+        let t = k[0];
+        let open = parseFloat(k[1]);
+        let high = parseFloat(k[2]);
+        let low = parseFloat(k[3]);
+        let close = parseFloat(k[4]);
+        let vol = parseFloat(k[5]);
+
+        let hourKey = Math.floor(t / 14400000);
+
+        if (hourKey !== current4hKey) {
+          if (activeCandle !== null) {
+            candles4h.push(activeCandle);
+          }
+
+          current4hKey = hourKey;
+
+          activeCandle = {
+            open,
+            high,
+            low,
+            close,
+            volume: vol
+          };
+        } else {
+          activeCandle.high = Math.max(activeCandle.high, high);
+          activeCandle.low = Math.min(activeCandle.low, low);
+          activeCandle.close = close;
+          activeCandle.volume += vol;
+        }
+      }
+
+      if (activeCandle !== null) {
+        candles4h.push(activeCandle);
+      }
+
+      return candles4h;
+    }
+
+    function formatCandleTime(timestamp) {
+      return new Date(timestamp).toLocaleTimeString([], {
+        hour: '2-digit',
+        minute: '2-digit'
+      });
+    }
+
+    function loadFiveMinSpikeMemory() {
+      try {
+        const raw = localStorage.getItem(FIVE_MIN_MEMORY_KEY);
+        const parsed = raw ? JSON.parse(raw) : [];
+        return Array.isArray(parsed) ? parsed : [];
+      } catch (e) {
+        console.warn('Unable to read 5-minute spike memory:', e);
+        return [];
+      }
+    }
+
+    function saveFiveMinSpikeMemory(spikes) {
+      try {
+        localStorage.setItem(
+          FIVE_MIN_MEMORY_KEY,
+          JSON.stringify(spikes)
+        );
+      } catch (e) {
+        console.warn('Unable to save 5-minute spike memory:', e);
+      }
+    }
+
+
+    function getISTDateKey(timestamp = Date.now()) {
+      // Trading day runs 05:30 IST -> 05:30 IST next day (= UTC calendar date).
+      return new Date(timestamp).toISOString().slice(0, 10);
+    }
+
+    function getISTDayStart(timestamp = Date.now()) {
+      const start = new Date(timestamp);
+      start.setUTCHours(0, 0, 0, 0);
+      return start.getTime();
+    }
+
+    function loadDailyHistory() {
+      try {
+        const raw = localStorage.getItem(DAILY_HISTORY_KEY);
+        const parsed = raw ? JSON.parse(raw) : {};
+        return parsed && typeof parsed === 'object' ? parsed : {};
+      } catch (e) {
+        console.warn('Unable to read daily 5-minute history:', e);
+        return {};
+      }
+    }
+
+    function saveDailyHistory(history) {
+      try {
+        localStorage.setItem(DAILY_HISTORY_KEY, JSON.stringify(history));
+      } catch (e) {
+        console.warn('Unable to save daily 5-minute history:', e);
+      }
+    }
+
+    function pruneDailyHistory(history) {
+      const keepFrom = Date.now() - (DAILY_HISTORY_RETENTION_DAYS * 24 * 60 * 60 * 1000);
+      Object.keys(history).forEach(dateKey => {
+        const dayStart = getISTDayStart(
+          Date.parse(dateKey + 'T00:00:00Z')
+        );
+        if (!Number.isFinite(dayStart) || dayStart < keepFrom - 24 * 60 * 60 * 1000) {
+          delete history[dateKey];
+        }
+      });
+      return history;
+    }
+
+    function mergeDailyHistory(newSpikes) {
+      const history = pruneDailyHistory(loadDailyHistory());
+      const todayKey = getISTDateKey();
+
+      if (!Array.isArray(history[todayKey])) {
+        history[todayKey] = [];
+      }
+
+      const byId = new Map();
+      history[todayKey].forEach(s => {
+        if (s && Number.isFinite(Number(s.candleTime))) {
+          byId.set(`${s.symbol}_${s.candleTime}`, s);
+        }
       });
 
-    saveDailyHistory(history);
-    return history[todayKey];
-  }
+      newSpikes.forEach(s => {
+        if (s && Number.isFinite(Number(s.candleTime))) {
+          byId.set(`${s.symbol}_${s.candleTime}`, s);
+        }
+      });
 
-  function getTodayDailyHistory() {
-    const history = pruneDailyHistory(loadDailyHistory());
-    const todayKey = getISTDateKey();
-    return Array.isArray(history[todayKey]) ? history[todayKey] : [];
-  }
+      history[todayKey] = Array.from(byId.values())
+        .filter(s => Number(s.candleTime) >= getISTDayStart())
+        .sort((a, b) => {
+          if (b.candleTime !== a.candleTime) {
+            return b.candleTime - a.candleTime;
+          }
+          return Number(b.range) - Number(a.range);
+        });
 
-  function updateHistoryStatus(extra = '') {
-    const count = getTodayDailyHistory().length;
-    const start = new Date(getISTDayStart());
-    const startText = start.toLocaleTimeString('en-IN', {
-      hour: '2-digit',
-      minute: '2-digit'
-    });
-    const status = `Today: ${startText} IST → now | ${count} recorded spike${count === 1 ? '' : 's'}${extra ? ' | ' + extra : ''}`;
-    const el = document.getElementById('historyStatus');
-    if (el) el.textContent = status;
-  }
+      saveDailyHistory(history);
+      return history[todayKey];
+    }
 
-  function showTodayHistory() {
-    const history = getTodayDailyHistory();
-    renderFiveMinSpikes(history, true);
-    updateHistoryStatus();
-  }
+    function getTodayDailyHistory() {
+      const history = pruneDailyHistory(loadDailyHistory());
+      const todayKey = getISTDateKey();
+      return Array.isArray(history[todayKey]) ? history[todayKey] : [];
+    }
 
-  function renderFiveMinSpikes(spikes, showAll = false) {
-    const rows = showAll ? spikes : spikes.slice(0, MAX_FIVE_MIN_SPIKES);
-    let html = '';
+    function updateHistoryStatus(extra = '') {
+      const count = getTodayDailyHistory().length;
+      const start = new Date(getISTDayStart());
+      const startText = start.toLocaleTimeString('en-IN', {
+        hour: '2-digit',
+        minute: '2-digit'
+      });
+      const status = `Today: ${startText} IST → now | ${count} recorded spike${count === 1 ? '' : 's'}${extra ? ' | ' + extra : ''}`;
+      const el = document.getElementById('historyStatus');
+      if (el) el.textContent = status;
+    }
 
-    if (rows.length === 0) {
-      html = `
+    function showTodayHistory() {
+      const history = getTodayDailyHistory();
+      renderFiveMinSpikes(history, true);
+      updateHistoryStatus();
+    }
+
+    function renderFiveMinSpikes(spikes, showAll = false) {
+      const rows = showAll ? spikes : spikes.slice(0, MAX_FIVE_MIN_SPIKES);
+      let html = '';
+
+      if (rows.length === 0) {
+        html = `
         <tr>
           <td colspan="10" style="text-align: center;" class="small">
             No 5-minute candles with range ≥ ${FIVE_MIN_RANGE_THRESHOLD.toFixed(1)}%
             recorded for today's history.
           </td>
         </tr>`;
-    } else {
-      rows.forEach((c, idx) => {
-        const directionClass = c.direction === 'UP' ? 'positive' : 'negative';
-        const directionSymbol = c.direction === 'UP' ? '🟢 UP' : '🔴 DOWN';
+      } else {
+        rows.forEach((c, idx) => {
+          const directionClass = c.direction === 'UP' ? 'positive' : 'negative';
+          const directionSymbol = c.direction === 'UP' ? '🟢 UP' : '🔴 DOWN';
 
-        html += `
+          html += `
           <tr>
             <td class="small">${idx + 1}</td>
             <td>${getBinanceLink(c.symbol)}</td>
@@ -1004,587 +1026,587 @@
             <td class="small">${formatCandleTime(c.candleTime)}</td>
             <td class="small">${formatFiveMinSpikeAge(c.candleTime)}</td>
           </tr>`;
-      });
+        });
+      }
+
+      document.getElementById('fiveMinSpikes').innerHTML = html;
     }
 
-    document.getElementById('fiveMinSpikes').innerHTML = html;
-  }
+    async function backfillTodayHistory() {
+      const btn = document.getElementById('backfillHistoryBtn');
+      const status = document.getElementById('historyStatus');
 
-  async function backfillTodayHistory() {
-    const btn = document.getElementById('backfillHistoryBtn');
-    const status = document.getElementById('historyStatus');
+      if (btn) btn.disabled = true;
+      if (status) status.textContent = 'Backfilling today from 05:30 AM IST...';
 
-    if (btn) btn.disabled = true;
-    if (status) status.textContent = 'Backfilling today from 05:30 AM IST...';
+      try {
+        // Use the same current scanner universe: top 50 USDT pairs by
+        // current 24H quote volume, >= $50M, excluding ignored coins.
+        const ticker = await fetchJSONWithTimeout(
+          'https://fapi.binance.com/fapi/v1/ticker/24hr',
+          10000
+        );
 
-    try {
-      // Use the same current scanner universe: top 50 USDT pairs by
-      // current 24H quote volume, >= $50M, excluding ignored coins.
-      const ticker = await fetchJSONWithTimeout(
-        'https://fapi.binance.com/fapi/v1/ticker/24hr',
-        10000
-      );
+        const coins = ticker
+          .filter(c =>
+            c.symbol.endsWith('USDT') &&
+            parseFloat(c.quoteVolume) >= MIN_VOLUME_USDT &&
+            !ignoredCoins.includes(c.symbol)
+          )
+          .sort((a, b) =>
+            parseFloat(b.quoteVolume) - parseFloat(a.quoteVolume)
+          )
+          .slice(0, 50);
 
-      const coins = ticker
-        .filter(c =>
-          c.symbol.endsWith('USDT') &&
-          parseFloat(c.quoteVolume) >= MIN_VOLUME_USDT &&
-          !ignoredCoins.includes(c.symbol)
-        )
-        .sort((a, b) =>
-          parseFloat(b.quoteVolume) - parseFloat(a.quoteVolume)
-        )
-        .slice(0, 50);
+        const dayStart = getISTDayStart();
+        const now = Date.now();
+        const allSpikes = [];
 
-      const dayStart = getISTDayStart();
-      const now = Date.now();
-      const allSpikes = [];
+        let completed = 0;
 
-      let completed = 0;
+        await Promise.all(coins.map(async coin => {
+          try {
+            const k5 = await fetchJSONWithTimeout(
+              `https://fapi.binance.com/fapi/v1/klines?symbol=${coin.symbol}&interval=5m&limit=500`,
+              10000
+            );
 
-      await Promise.all(coins.map(async coin => {
-        try {
-          const k5 = await fetchJSONWithTimeout(
-            `https://fapi.binance.com/fapi/v1/klines?symbol=${coin.symbol}&interval=5m&limit=500`,
-            10000
-          );
-
-          if (Array.isArray(k5)) {
-            k5.forEach(candle => {
-              const candleTime = Number(candle[0]);
-              const closeTime = Number(candle[6]);
-
-              if (
-                candleTime >= dayStart &&
-                closeTime < now
-              ) {
-                const open = parseFloat(candle[1]);
-                const high = parseFloat(candle[2]);
-                const low = parseFloat(candle[3]);
-                const close = parseFloat(candle[4]);
+            if (Array.isArray(k5)) {
+              k5.forEach(candle => {
+                const candleTime = Number(candle[0]);
+                const closeTime = Number(candle[6]);
 
                 if (
-                  Number.isFinite(open) &&
-                  Number.isFinite(high) &&
-                  Number.isFinite(low) &&
-                  Number.isFinite(close) &&
-                  low > 0
+                  candleTime >= dayStart &&
+                  closeTime < now
                 ) {
-                  const range = ((high - low) / low) * 100;
+                  const open = parseFloat(candle[1]);
+                  const high = parseFloat(candle[2]);
+                  const low = parseFloat(candle[3]);
+                  const close = parseFloat(candle[4]);
 
-                  if (range >= FIVE_MIN_RANGE_THRESHOLD) {
-                    allSpikes.push({
-                      symbol: coin.symbol,
-                      range,
-                      direction: close >= open ? 'UP' : 'DOWN',
-                      open,
-                      high,
-                      low,
-                      close,
-                      candleTime
-                    });
+                  if (
+                    Number.isFinite(open) &&
+                    Number.isFinite(high) &&
+                    Number.isFinite(low) &&
+                    Number.isFinite(close) &&
+                    low > 0
+                  ) {
+                    const range = ((high - low) / low) * 100;
+
+                    if (range >= FIVE_MIN_RANGE_THRESHOLD) {
+                      allSpikes.push({
+                        symbol: coin.symbol,
+                        range,
+                        direction: close >= open ? 'UP' : 'DOWN',
+                        open,
+                        high,
+                        low,
+                        close,
+                        candleTime
+                      });
+                    }
                   }
                 }
-              }
-            });
+              });
+            }
+          } catch (e) {
+            console.error(`Backfill failed for ${coin.symbol}:`, e);
+          } finally {
+            completed++;
+            if (status) {
+              status.textContent =
+                `Backfilling 05:30 AM IST → now... ${completed}/${coins.length} coins`;
+            }
           }
-        } catch (e) {
-          console.error(`Backfill failed for ${coin.symbol}:`, e);
-        } finally {
-          completed++;
-          if (status) {
-            status.textContent =
-              `Backfilling 05:30 AM IST → now... ${completed}/${coins.length} coins`;
-          }
-        }
-      }));
+        }));
 
-      mergeDailyHistory(allSpikes);
-      renderFiveMinSpikes(getTodayDailyHistory(), true);
-      updateHistoryStatus(`backfill complete`);
-    } catch (e) {
-      console.error('Daily history backfill failed:', e);
-      if (status) {
-        status.textContent = 'Backfill failed. Existing browser history was not deleted.';
+        mergeDailyHistory(allSpikes);
+        renderFiveMinSpikes(getTodayDailyHistory(), true);
+        updateHistoryStatus(`backfill complete`);
+      } catch (e) {
+        console.error('Daily history backfill failed:', e);
+        if (status) {
+          status.textContent = 'Backfill failed. Existing browser history was not deleted.';
+        }
+      } finally {
+        if (btn) btn.disabled = false;
       }
-    } finally {
-      if (btn) btn.disabled = false;
-    }
-  }
-
-  async function downloadTodayHistoryPDF() {
-    const history = getTodayDailyHistory();
-
-    if (history.length === 0) {
-      alert('No 5-minute momentum spike history is available for today.');
-      return;
     }
 
-    if (!window.jspdf || !window.jspdf.jsPDF) {
-      alert('PDF library is not available. Check your internet connection and reload the page.');
-      return;
-    }
+    async function downloadTodayHistoryPDF() {
+      const history = getTodayDailyHistory();
 
-    const { jsPDF } = window.jspdf;
-    const doc = new jsPDF({
-      orientation: 'landscape',
-      unit: 'mm',
-      format: 'a4'
-    });
-
-    const dateText = new Date().toLocaleDateString('en-IN', {
-      day: '2-digit',
-      month: '2-digit',
-      year: 'numeric'
-    });
-
-    doc.setFontSize(16);
-    doc.text('5-Minute Momentum Spike History', 14, 14);
-
-    doc.setFontSize(9);
-    doc.text(
-      `Date: ${dateText} | Period: 05:30 AM IST → Now | Range ≥ ${FIVE_MIN_RANGE_THRESHOLD.toFixed(1)}% | Volume filter: ≥ $${(MIN_VOLUME_USDT / 1000000).toFixed(0)}M`,
-      14,
-      21
-    );
-
-    const rows = history.map((c, i) => [
-      i + 1,
-      c.symbol,
-      `${Number(c.range).toFixed(2)}%`,
-      c.direction,
-      Number(c.open).toString(),
-      Number(c.high).toString(),
-      Number(c.low).toString(),
-      Number(c.close).toString(),
-      new Date(c.candleTime).toLocaleString('en-IN', {
-        timeZone: 'Asia/Kolkata',
-        day: '2-digit',
-        month: '2-digit',
-        hour: '2-digit',
-        minute: '2-digit'
-      })
-    ]);
-
-    doc.autoTable({
-      startY: 27,
-      head: [['#', 'Symbol', '5M Range', 'Direction', 'Open', 'High', 'Low', 'Close', 'Candle Time (IST)']],
-      body: rows,
-      theme: 'grid',
-      styles: {
-        fontSize: 7,
-        cellPadding: 1.8
-      },
-      headStyles: {
-        fontSize: 7,
-        fontStyle: 'bold'
-      },
-      columnStyles: {
-        0: { cellWidth: 10 },
-        1: { cellWidth: 25 },
-        2: { cellWidth: 20 },
-        3: { cellWidth: 20 },
-        8: { cellWidth: 35 }
-      },
-      didParseCell: function(data) {
-        if (data.section === 'body' && data.column.index === 3) {
-          data.cell.styles.textColor =
-            data.cell.raw === 'UP' ? [0, 150, 80] : [210, 30, 60];
-          data.cell.styles.fontStyle = 'bold';
-        }
-      }
-    });
-
-    const total = history.length;
-    const up = history.filter(c => c.direction === 'UP').length;
-    const down = total - up;
-    const largest = Math.max(...history.map(c => Number(c.range)));
-
-    const finalY = doc.lastAutoTable
-      ? doc.lastAutoTable.finalY + 7
-      : 35;
-
-    doc.setFontSize(8);
-    doc.text(
-      `Total spikes: ${total} | UP: ${up} | DOWN: ${down} | Largest 5M range: ${largest.toFixed(2)}%`,
-      14,
-      finalY
-    );
-
-    doc.save(`5M_Momentum_History_${getISTDateKey()}.pdf`);
-  }
-
-  function mergeFiveMinSpikeMemory(newSpikes) {
-    const now = Date.now();
-    const cutoff = now - (FIVE_MIN_MEMORY_MINUTES * 60 * 1000);
-
-    let memory = loadFiveMinSpikeMemory()
-      .filter(s => Number.isFinite(s.candleTime) && s.candleTime >= cutoff);
-
-    const byId = new Map();
-
-    // Keep existing remembered events first.
-    memory.forEach(s => {
-      byId.set(`${s.symbol}_${s.candleTime}`, s);
-    });
-
-    // Add/update newly discovered events.
-    newSpikes.forEach(s => {
-      byId.set(`${s.symbol}_${s.candleTime}`, s);
-    });
-
-    const merged = Array.from(byId.values())
-      .filter(s => Number.isFinite(s.candleTime) && s.candleTime >= cutoff)
-      .sort((a, b) => {
-        // Latest completed 5M candle first.
-        // Range is only used as a tie-breaker when two events
-        // have the same candle timestamp.
-        if (b.candleTime !== a.candleTime) {
-          return b.candleTime - a.candleTime;
-        }
-        return b.range - a.range;
-      });
-
-    saveFiveMinSpikeMemory(merged);
-    return merged;
-  }
-
-  function formatFiveMinSpikeAge(candleTime) {
-    const ageMinutes = Math.max(
-      0,
-      Math.floor((Date.now() - candleTime) / 60000)
-    );
-
-    if (ageMinutes < 1) return '<1m';
-    if (ageMinutes < 60) return `${ageMinutes}m`;
-
-    return `${Math.floor(ageMinutes / 60)}h`;
-  }
-
-  async function fetchData() {
-    try {
-      // 1. Fetch Binance Futures 24H tickers
-      let ticker = await fetchJSONWithTimeout(
-        'https://fapi.binance.com/fapi/v1/ticker/24hr',
-        10000
-      );
-
-      // 2. Filter using existing strategy conditions:
-      //    USDT pairs, volume >= $50M, not ignored.
-      //    Keep the existing top-50 limit for resource efficiency.
-      let coins = ticker
-        .filter(c =>
-          c.symbol.endsWith('USDT') &&
-          parseFloat(c.quoteVolume) >= MIN_VOLUME_USDT &&
-          !ignoredCoins.includes(c.symbol)
-        )
-        .sort((a, b) =>
-          parseFloat(b.quoteVolume) - parseFloat(a.quoteVolume)
-        )
-        .slice(0, 50);
-
-      if (coins.length === 0) {
-        let emptyRow =
-          '<tr><td colspan="6" style="text-align: center;" class="small">No active coins match the strategy criteria.</td></tr>';
-
-        document.getElementById('gainers').innerHTML = emptyRow;
-        document.getElementById('losers').innerHTML = emptyRow;
-
-        document.getElementById('rankedMovers').innerHTML =
-          '<tr><td colspan="7" style="text-align: center;" class="small">No ranked movers.</td></tr>';
-
-        document.getElementById('current4h').innerHTML =
-          '<tr><td colspan="4" style="text-align: center;" class="small">No active data.</td></tr>';
-
-        document.getElementById('previous4h').innerHTML =
-          '<tr><td colspan="4" style="text-align: center;" class="small">No active data.</td></tr>';
-
-        document.getElementById('current1h').innerHTML =
-          '<tr><td colspan="4" style="text-align: center;" class="small">No active data.</td></tr>';
-
-        document.getElementById('previous1h').innerHTML =
-          '<tr><td colspan="4" style="text-align: center;" class="small">No active data.</td></tr>';
-
-        document.getElementById('fiveMinSpikes').innerHTML =
-          '<tr><td colspan="10" style="text-align: center;" class="small">No active data.</td></tr>';
-
-        document.getElementById('gainersLoader').style.display = 'none';
-        document.getElementById('gainersTable').style.display = 'table';
-
-        document.getElementById('losersLoader').style.display = 'none';
-        document.getElementById('losersTable').style.display = 'table';
-
-        document.getElementById('current4hLoader').style.display = 'none';
-        document.getElementById('current4hTable').style.display = 'table';
-
-        document.getElementById('previous4hLoader').style.display = 'none';
-        document.getElementById('previous4hTable').style.display = 'table';
-
-        document.getElementById('current1hLoader').style.display = 'none';
-        document.getElementById('current1hTable').style.display = 'table';
-
-        document.getElementById('previous1hLoader').style.display = 'none';
-        document.getElementById('previous1hTable').style.display = 'table';
-
-        document.getElementById('fiveMinSpikeLoader').style.display = 'none';
-        document.getElementById('fiveMinSpikeTable').style.display = 'table';
-
+      if (history.length === 0) {
+        alert('No 5-minute momentum spike history is available for today.');
         return;
       }
 
-      let start = getStartTime();
-      let londonStart = getUTCSessionTime(8, 0);
-      let nyStart = getUTCSessionTime(13, 30);
+      if (!window.jspdf || !window.jspdf.jsPDF) {
+        alert('PDF library is not available. Check your internet connection and reload the page.');
+        return;
+      }
 
-      let sessionData = [];
-      let current4hData = [];
-      let previous4hData = [];
-      let current1hData = [];
-      let previous1hData = [];
-      let fiveMinSpikeData = [];
+      const { jsPDF } = window.jspdf;
+      const doc = new jsPDF({
+        orientation: 'landscape',
+        unit: 'mm',
+        format: 'a4'
+      });
 
-      // Fetch data in parallel for all filtered coins.
-      // 5M, 1D and 5M requests for each coin are launched together.
-      await Promise.all(coins.map(async (coin) => {
-        let symbol = coin.symbol;
+      const dateText = new Date().toLocaleDateString('en-IN', {
+        day: '2-digit',
+        month: '2-digit',
+        year: 'numeric'
+      });
 
-        try {
-          let [k5, k1d, k1m] = await Promise.all([
-            fetchJSONWithTimeout(
-              `https://fapi.binance.com/fapi/v1/klines?symbol=${symbol}&interval=5m&limit=300`,
-              10000
-            ),
+      doc.setFontSize(16);
+      doc.text('5-Minute Momentum Spike History', 14, 14);
 
-            fetchJSONWithTimeout(
-              `https://fapi.binance.com/fapi/v1/klines?symbol=${symbol}&interval=1d&limit=3`,
-              10000
-            )
-          ]);
+      doc.setFontSize(9);
+      doc.text(
+        `Date: ${dateText} | Period: 05:30 AM IST → Now | Range ≥ ${FIVE_MIN_RANGE_THRESHOLD.toFixed(1)}% | Volume filter: ≥ $${(MIN_VOLUME_USDT / 1000000).toFixed(0)}M`,
+        14,
+        21
+      );
 
-          // ------------------------------------------------------------
-          // 5-MINUTE MOMENTUM SPIKE DETECTOR
-          // ------------------------------------------------------------
-          // Re-use the existing 5M candle data already fetched for this coin.
-          // Inspect the last 12 COMPLETED 5M candles. The current/forming
-          // candle is explicitly excluded.
-          if (k5 && k5.length > 0) {
-            const completed5m = k5
-              .filter(c => Number(c[6]) < Date.now())
-              .slice(-FIVE_MIN_LOOKBACK_CANDLES);
+      const rows = history.map((c, i) => [
+        i + 1,
+        c.symbol,
+        `${Number(c.range).toFixed(2)}%`,
+        c.direction,
+        Number(c.open).toString(),
+        Number(c.high).toString(),
+        Number(c.low).toString(),
+        Number(c.close).toString(),
+        new Date(c.candleTime).toLocaleString('en-IN', {
+          timeZone: 'Asia/Kolkata',
+          day: '2-digit',
+          month: '2-digit',
+          hour: '2-digit',
+          minute: '2-digit'
+        })
+      ]);
 
-            completed5m.forEach(candle => {
-              let candleTime = Number(candle[0]);
-              let open5m = parseFloat(candle[1]);
-              let high5m = parseFloat(candle[2]);
-              let low5m = parseFloat(candle[3]);
-              let close5m = parseFloat(candle[4]);
+      doc.autoTable({
+        startY: 27,
+        head: [['#', 'Symbol', '5M Range', 'Direction', 'Open', 'High', 'Low', 'Close', 'Candle Time (IST)']],
+        body: rows,
+        theme: 'grid',
+        styles: {
+          fontSize: 7,
+          cellPadding: 1.8
+        },
+        headStyles: {
+          fontSize: 7,
+          fontStyle: 'bold'
+        },
+        columnStyles: {
+          0: { cellWidth: 10 },
+          1: { cellWidth: 25 },
+          2: { cellWidth: 20 },
+          3: { cellWidth: 20 },
+          8: { cellWidth: 35 }
+        },
+        didParseCell: function (data) {
+          if (data.section === 'body' && data.column.index === 3) {
+            data.cell.styles.textColor =
+              data.cell.raw === 'UP' ? [0, 150, 80] : [210, 30, 60];
+            data.cell.styles.fontStyle = 'bold';
+          }
+        }
+      });
 
-              if (
-                Number.isFinite(candleTime) &&
-                Number.isFinite(open5m) &&
-                Number.isFinite(high5m) &&
-                Number.isFinite(low5m) &&
-                Number.isFinite(close5m) &&
-                low5m > 0
-              ) {
-                let range5m =
-                  ((high5m - low5m) / low5m) * 100;
+      const total = history.length;
+      const up = history.filter(c => c.direction === 'UP').length;
+      const down = total - up;
+      const largest = Math.max(...history.map(c => Number(c.range)));
 
-                if (range5m >= FIVE_MIN_RANGE_THRESHOLD) {
-                  fiveMinSpikeData.push({
-                    symbol: symbol,
-                    range: range5m,
-                    direction: close5m >= open5m ? 'UP' : 'DOWN',
-                    open: open5m,
-                    high: high5m,
-                    low: low5m,
-                    close: close5m,
-                    candleTime: candleTime
-                  });
+      const finalY = doc.lastAutoTable
+        ? doc.lastAutoTable.finalY + 7
+        : 35;
+
+      doc.setFontSize(8);
+      doc.text(
+        `Total spikes: ${total} | UP: ${up} | DOWN: ${down} | Largest 5M range: ${largest.toFixed(2)}%`,
+        14,
+        finalY
+      );
+
+      doc.save(`5M_Momentum_History_${getISTDateKey()}.pdf`);
+    }
+
+    function mergeFiveMinSpikeMemory(newSpikes) {
+      const now = Date.now();
+      const cutoff = now - (FIVE_MIN_MEMORY_MINUTES * 60 * 1000);
+
+      let memory = loadFiveMinSpikeMemory()
+        .filter(s => Number.isFinite(s.candleTime) && s.candleTime >= cutoff);
+
+      const byId = new Map();
+
+      // Keep existing remembered events first.
+      memory.forEach(s => {
+        byId.set(`${s.symbol}_${s.candleTime}`, s);
+      });
+
+      // Add/update newly discovered events.
+      newSpikes.forEach(s => {
+        byId.set(`${s.symbol}_${s.candleTime}`, s);
+      });
+
+      const merged = Array.from(byId.values())
+        .filter(s => Number.isFinite(s.candleTime) && s.candleTime >= cutoff)
+        .sort((a, b) => {
+          // Latest completed 5M candle first.
+          // Range is only used as a tie-breaker when two events
+          // have the same candle timestamp.
+          if (b.candleTime !== a.candleTime) {
+            return b.candleTime - a.candleTime;
+          }
+          return b.range - a.range;
+        });
+
+      saveFiveMinSpikeMemory(merged);
+      return merged;
+    }
+
+    function formatFiveMinSpikeAge(candleTime) {
+      const ageMinutes = Math.max(
+        0,
+        Math.floor((Date.now() - candleTime) / 60000)
+      );
+
+      if (ageMinutes < 1) return '<1m';
+      if (ageMinutes < 60) return `${ageMinutes}m`;
+
+      return `${Math.floor(ageMinutes / 60)}h`;
+    }
+
+    async function fetchData() {
+      try {
+        // 1. Fetch Binance Futures 24H tickers
+        let ticker = await fetchJSONWithTimeout(
+          'https://fapi.binance.com/fapi/v1/ticker/24hr',
+          10000
+        );
+
+        // 2. Filter using existing strategy conditions:
+        //    USDT pairs, volume >= $50M, not ignored.
+        //    Keep the existing top-50 limit for resource efficiency.
+        let coins = ticker
+          .filter(c =>
+            c.symbol.endsWith('USDT') &&
+            parseFloat(c.quoteVolume) >= MIN_VOLUME_USDT &&
+            !ignoredCoins.includes(c.symbol)
+          )
+          .sort((a, b) =>
+            parseFloat(b.quoteVolume) - parseFloat(a.quoteVolume)
+          )
+          .slice(0, 50);
+
+        if (coins.length === 0) {
+          let emptyRow =
+            '<tr><td colspan="6" style="text-align: center;" class="small">No active coins match the strategy criteria.</td></tr>';
+
+          document.getElementById('gainers').innerHTML = emptyRow;
+          document.getElementById('losers').innerHTML = emptyRow;
+
+          document.getElementById('rankedMovers').innerHTML =
+            '<tr><td colspan="7" style="text-align: center;" class="small">No ranked movers.</td></tr>';
+
+          document.getElementById('current4h').innerHTML =
+            '<tr><td colspan="4" style="text-align: center;" class="small">No active data.</td></tr>';
+
+          document.getElementById('previous4h').innerHTML =
+            '<tr><td colspan="4" style="text-align: center;" class="small">No active data.</td></tr>';
+
+          document.getElementById('current1h').innerHTML =
+            '<tr><td colspan="4" style="text-align: center;" class="small">No active data.</td></tr>';
+
+          document.getElementById('previous1h').innerHTML =
+            '<tr><td colspan="4" style="text-align: center;" class="small">No active data.</td></tr>';
+
+          document.getElementById('fiveMinSpikes').innerHTML =
+            '<tr><td colspan="10" style="text-align: center;" class="small">No active data.</td></tr>';
+
+          document.getElementById('gainersLoader').style.display = 'none';
+          document.getElementById('gainersTable').style.display = 'table';
+
+          document.getElementById('losersLoader').style.display = 'none';
+          document.getElementById('losersTable').style.display = 'table';
+
+          document.getElementById('current4hLoader').style.display = 'none';
+          document.getElementById('current4hTable').style.display = 'table';
+
+          document.getElementById('previous4hLoader').style.display = 'none';
+          document.getElementById('previous4hTable').style.display = 'table';
+
+          document.getElementById('current1hLoader').style.display = 'none';
+          document.getElementById('current1hTable').style.display = 'table';
+
+          document.getElementById('previous1hLoader').style.display = 'none';
+          document.getElementById('previous1hTable').style.display = 'table';
+
+          document.getElementById('fiveMinSpikeLoader').style.display = 'none';
+          document.getElementById('fiveMinSpikeTable').style.display = 'table';
+
+          return;
+        }
+
+        let start = getStartTime();
+        let londonStart = getUTCSessionTime(8, 0);
+        let nyStart = getUTCSessionTime(13, 30);
+
+        let sessionData = [];
+        let current4hData = [];
+        let previous4hData = [];
+        let current1hData = [];
+        let previous1hData = [];
+        let fiveMinSpikeData = [];
+
+        // Fetch data in parallel for all filtered coins.
+        // 5M, 1D and 5M requests for each coin are launched together.
+        await Promise.all(coins.map(async (coin) => {
+          let symbol = coin.symbol;
+
+          try {
+            let [k5, k1d, k1m] = await Promise.all([
+              fetchJSONWithTimeout(
+                `https://fapi.binance.com/fapi/v1/klines?symbol=${symbol}&interval=5m&limit=300`,
+                10000
+              ),
+
+              fetchJSONWithTimeout(
+                `https://fapi.binance.com/fapi/v1/klines?symbol=${symbol}&interval=1d&limit=3`,
+                10000
+              )
+            ]);
+
+            // ------------------------------------------------------------
+            // 5-MINUTE MOMENTUM SPIKE DETECTOR
+            // ------------------------------------------------------------
+            // Re-use the existing 5M candle data already fetched for this coin.
+            // Inspect the last 12 COMPLETED 5M candles. The current/forming
+            // candle is explicitly excluded.
+            if (k5 && k5.length > 0) {
+              const completed5m = k5
+                .filter(c => Number(c[6]) < Date.now())
+                .slice(-FIVE_MIN_LOOKBACK_CANDLES);
+
+              completed5m.forEach(candle => {
+                let candleTime = Number(candle[0]);
+                let open5m = parseFloat(candle[1]);
+                let high5m = parseFloat(candle[2]);
+                let low5m = parseFloat(candle[3]);
+                let close5m = parseFloat(candle[4]);
+
+                if (
+                  Number.isFinite(candleTime) &&
+                  Number.isFinite(open5m) &&
+                  Number.isFinite(high5m) &&
+                  Number.isFinite(low5m) &&
+                  Number.isFinite(close5m) &&
+                  low5m > 0
+                ) {
+                  let range5m =
+                    ((high5m - low5m) / low5m) * 100;
+
+                  if (range5m >= FIVE_MIN_RANGE_THRESHOLD) {
+                    fiveMinSpikeData.push({
+                      symbol: symbol,
+                      range: range5m,
+                      direction: close5m >= open5m ? 'UP' : 'DOWN',
+                      open: open5m,
+                      high: high5m,
+                      low: low5m,
+                      close: close5m,
+                      candleTime: candleTime
+                    });
+                  }
                 }
+              });
+            }
+
+            // ------------------------------------------------------------
+            // Existing daily change calculation
+            // ------------------------------------------------------------
+            let yesterdayChange = 0.0;
+
+            if (k1d && k1d.length >= 2) {
+              let yOpen = parseFloat(k1d[k1d.length - 2][1]);
+              let yClose = parseFloat(k1d[k1d.length - 2][4]);
+
+              if (yOpen > 0) {
+                yesterdayChange =
+                  ((yClose - yOpen) / yOpen) * 100;
               }
-            });
-          }
-
-          // ------------------------------------------------------------
-          // Existing daily change calculation
-          // ------------------------------------------------------------
-          let yesterdayChange = 0.0;
-
-          if (k1d && k1d.length >= 2) {
-            let yOpen = parseFloat(k1d[k1d.length - 2][1]);
-            let yClose = parseFloat(k1d[k1d.length - 2][4]);
-
-            if (yOpen > 0) {
-              yesterdayChange =
-                ((yClose - yOpen) / yOpen) * 100;
-            }
-          }
-
-          let indiaPrice = null;
-          let londonPrice = null;
-          let nyPrice = null;
-
-          for (let k of k5) {
-            let t = k[0];
-
-            if (indiaPrice === null && t >= start) {
-              indiaPrice = parseFloat(k[1]);
             }
 
-            if (londonPrice === null && t >= londonStart) {
-              londonPrice = parseFloat(k[1]);
+            let indiaPrice = null;
+            let londonPrice = null;
+            let nyPrice = null;
+
+            for (let k of k5) {
+              let t = k[0];
+
+              if (indiaPrice === null && t >= start) {
+                indiaPrice = parseFloat(k[1]);
+              }
+
+              if (londonPrice === null && t >= londonStart) {
+                londonPrice = parseFloat(k[1]);
+              }
+
+              if (nyPrice === null && t >= nyStart) {
+                nyPrice = parseFloat(k[1]);
+              }
             }
 
-            if (nyPrice === null && t >= nyStart) {
-              nyPrice = parseFloat(k[1]);
-            }
-          }
-
-          let current =
-            parseFloat(k5[k5.length - 1][4]);
-
-          let indiaChange =
-            indiaPrice
-              ? ((current - indiaPrice) / indiaPrice) * 100
-              : null;
-
-          let londonChange =
-            londonPrice
-              ? ((current - londonPrice) / londonPrice) * 100
-              : null;
-
-          let nyChange =
-            nyPrice
-              ? ((current - nyPrice) / nyPrice) * 100
-              : null;
-
-          let distHigh =
-            ((parseFloat(coin.highPrice) - current) /
-              parseFloat(coin.highPrice)) * 100;
-
-          let distLow =
-            ((current - parseFloat(coin.lowPrice)) /
-              parseFloat(coin.lowPrice)) * 100;
-
-          if (indiaChange !== null) {
-            sessionData.push({
-              symbol,
-              change: indiaChange,
-              london: londonChange,
-              ny: nyChange,
-              volume: parseFloat(coin.quoteVolume),
-              distHigh,
-              distLow,
-              yesterdayChange
-            });
-          }
-
-          // ------------------------------------------------------------
-          // Existing 4H calculations
-          // ------------------------------------------------------------
-          let candles4h = get4HCandles(k5);
-
-          if (candles4h && candles4h.length >= 2) {
-            let currentPrice =
+            let current =
               parseFloat(k5[k5.length - 1][4]);
 
-            let prev4h =
-              candles4h[candles4h.length - 2];
+            let indiaChange =
+              indiaPrice
+                ? ((current - indiaPrice) / indiaPrice) * 100
+                : null;
 
-            let cur4h =
-              candles4h[candles4h.length - 1];
+            let londonChange =
+              londonPrice
+                ? ((current - londonPrice) / londonPrice) * 100
+                : null;
 
-            let cur4hChange =
-              cur4h
-                ? ((currentPrice - cur4h.open) /
+            let nyChange =
+              nyPrice
+                ? ((current - nyPrice) / nyPrice) * 100
+                : null;
+
+            let distHigh =
+              ((parseFloat(coin.highPrice) - current) /
+                parseFloat(coin.highPrice)) * 100;
+
+            let distLow =
+              ((current - parseFloat(coin.lowPrice)) /
+                parseFloat(coin.lowPrice)) * 100;
+
+            if (indiaChange !== null) {
+              sessionData.push({
+                symbol,
+                change: indiaChange,
+                london: londonChange,
+                ny: nyChange,
+                volume: parseFloat(coin.quoteVolume),
+                distHigh,
+                distLow,
+                yesterdayChange
+              });
+            }
+
+            // ------------------------------------------------------------
+            // Existing 4H calculations
+            // ------------------------------------------------------------
+            let candles4h = get4HCandles(k5);
+
+            if (candles4h && candles4h.length >= 2) {
+              let currentPrice =
+                parseFloat(k5[k5.length - 1][4]);
+
+              let prev4h =
+                candles4h[candles4h.length - 2];
+
+              let cur4h =
+                candles4h[candles4h.length - 1];
+
+              let cur4hChange =
+                cur4h
+                  ? ((currentPrice - cur4h.open) /
                     cur4h.open) * 100
-                : 0;
+                  : 0;
 
-            current4hData.push({
-              symbol,
-              change: cur4hChange,
-              absChange: Math.abs(cur4hChange),
-              volume24h: parseFloat(coin.quoteVolume)
-            });
+              current4hData.push({
+                symbol,
+                change: cur4hChange,
+                absChange: Math.abs(cur4hChange),
+                volume24h: parseFloat(coin.quoteVolume)
+              });
 
-            let prev4hChange =
-              prev4h.open > 0
-                ? ((prev4h.close - prev4h.open) /
+              let prev4hChange =
+                prev4h.open > 0
+                  ? ((prev4h.close - prev4h.open) /
                     prev4h.open) * 100
-                : 0;
+                  : 0;
 
-            previous4hData.push({
-              symbol,
-              change: prev4hChange,
-              absChange: Math.abs(prev4hChange),
-              volume24h: parseFloat(coin.quoteVolume)
-            });
-          }
+              previous4hData.push({
+                symbol,
+                change: prev4hChange,
+                absChange: Math.abs(prev4hChange),
+                volume24h: parseFloat(coin.quoteVolume)
+              });
+            }
 
-          // ------------------------------------------------------------
-          // Existing 1H calculations
-          // ------------------------------------------------------------
-          let hourly = getHourlyCandles(k5);
+            // ------------------------------------------------------------
+            // Existing 1H calculations
+            // ------------------------------------------------------------
+            let hourly = getHourlyCandles(k5);
 
-          if (hourly && hourly.length >= 2) {
-            let currentPrice =
-              parseFloat(k5[k5.length - 1][4]);
+            if (hourly && hourly.length >= 2) {
+              let currentPrice =
+                parseFloat(k5[k5.length - 1][4]);
 
-            let prevHour =
-              hourly[hourly.length - 2];
+              let prevHour =
+                hourly[hourly.length - 2];
 
-            let cur1hChange =
-              prevHour
-                ? ((currentPrice -
+              let cur1hChange =
+                prevHour
+                  ? ((currentPrice -
                     hourly[hourly.length - 1].open) /
                     hourly[hourly.length - 1].open) * 100
-                : 0;
+                  : 0;
 
-            current1hData.push({
-              symbol,
-              change: cur1hChange,
-              absChange: Math.abs(cur1hChange),
-              volume24h: parseFloat(coin.quoteVolume)
-            });
+              current1hData.push({
+                symbol,
+                change: cur1hChange,
+                absChange: Math.abs(cur1hChange),
+                volume24h: parseFloat(coin.quoteVolume)
+              });
 
-            let prev1hChange =
-              prevHour.open > 0
-                ? ((prevHour.close - prevHour.open) /
+              let prev1hChange =
+                prevHour.open > 0
+                  ? ((prevHour.close - prevHour.open) /
                     prevHour.open) * 100
-                : 0;
+                  : 0;
 
-            previous1hData.push({
-              symbol,
-              change: prev1hChange,
-              absChange: Math.abs(prev1hChange),
-              volume24h: parseFloat(coin.quoteVolume)
-            });
+              previous1hData.push({
+                symbol,
+                change: prev1hChange,
+                absChange: Math.abs(prev1hChange),
+                volume24h: parseFloat(coin.quoteVolume)
+              });
+            }
+
+          } catch (e) {
+            console.error(
+              `Error fetching klines for ${symbol}:`,
+              e
+            );
           }
+        }));
 
-        } catch (e) {
-          console.error(
-            `Error fetching klines for ${symbol}:`,
-            e
-          );
-        }
-      }));
+        // ------------------------------------------------------------
+        // Existing Strategy Gainers / Losers
+        // ------------------------------------------------------------
+        let gainers = [...sessionData]
+          .sort((a, b) => b.change - a.change)
+          .slice(0, 5);
 
-      // ------------------------------------------------------------
-      // Existing Strategy Gainers / Losers
-      // ------------------------------------------------------------
-      let gainers = [...sessionData]
-        .sort((a, b) => b.change - a.change)
-        .slice(0, 5);
+        let losers = [...sessionData]
+          .sort((a, b) => a.change - b.change)
+          .slice(0, 5);
 
-      let losers = [...sessionData]
-        .sort((a, b) => a.change - b.change)
-        .slice(0, 5);
+        let ghtml = '';
 
-      let ghtml = '';
-
-      gainers.forEach(c => {
-        ghtml += `<tr>
+        gainers.forEach(c => {
+          ghtml += `<tr>
           <td>${getBinanceLink(c.symbol)}</td>
           <td class="${c.change >= 0 ? 'positive' : 'negative'}">${c.change.toFixed(2)}%</td>
           <td>${c.london == null ? '--' : c.london.toFixed(2) + '%'}</td>
@@ -1592,14 +1614,14 @@
           <td class="negative">${c.distHigh.toFixed(2)}%</td>
           <td>${formatVolume(c.volume)}</td>
         </tr>`;
-      });
+        });
 
-      document.getElementById('gainers').innerHTML = ghtml;
+        document.getElementById('gainers').innerHTML = ghtml;
 
-      let lhtml = '';
+        let lhtml = '';
 
-      losers.forEach(c => {
-        lhtml += `<tr>
+        losers.forEach(c => {
+          lhtml += `<tr>
           <td>${getBinanceLink(c.symbol)}</td>
           <td class="${c.change >= 0 ? 'positive' : 'negative'}">${c.change.toFixed(2)}%</td>
           <td>${c.london == null ? '--' : c.london.toFixed(2) + '%'}</td>
@@ -1607,43 +1629,43 @@
           <td class="positive">${c.distLow.toFixed(2)}%</td>
           <td>${formatVolume(c.volume)}</td>
         </tr>`;
-      });
-
-      document.getElementById('losers').innerHTML = lhtml;
-
-      // ------------------------------------------------------------
-      // Existing Ranked Top Movers
-      // ------------------------------------------------------------
-      let allMovers = [];
-
-      sessionData.forEach(c => {
-        allMovers.push({
-          symbol: c.symbol,
-          side: c.change >= 0 ? 'BUY' : 'SELL',
-          change: c.change,
-          yesterdayChange: c.yesterdayChange,
-          absChange: Math.abs(c.change),
-          boundaryDistance:
-            c.change >= 0 ? c.distHigh : c.distLow,
-          volume: c.volume
         });
-      });
 
-      allMovers.sort(
-        (a, b) => b.absChange - a.absChange
-      );
+        document.getElementById('losers').innerHTML = lhtml;
 
-      let rankedMovers =
-        allMovers.slice(0, 10);
+        // ------------------------------------------------------------
+        // Existing Ranked Top Movers
+        // ------------------------------------------------------------
+        let allMovers = [];
 
-      let rhtml = '';
+        sessionData.forEach(c => {
+          allMovers.push({
+            symbol: c.symbol,
+            side: c.change >= 0 ? 'BUY' : 'SELL',
+            change: c.change,
+            yesterdayChange: c.yesterdayChange,
+            absChange: Math.abs(c.change),
+            boundaryDistance:
+              c.change >= 0 ? c.distHigh : c.distLow,
+            volume: c.volume
+          });
+        });
 
-      if (rankedMovers.length === 0) {
-        rhtml =
-          '<tr><td colspan="7" style="text-align: center;" class="small">No ranked movers found.</td></tr>';
-      } else {
-        rankedMovers.forEach((c, idx) => {
-          rhtml += `<tr>
+        allMovers.sort(
+          (a, b) => b.absChange - a.absChange
+        );
+
+        let rankedMovers =
+          allMovers.slice(0, 10);
+
+        let rhtml = '';
+
+        if (rankedMovers.length === 0) {
+          rhtml =
+            '<tr><td colspan="7" style="text-align: center;" class="small">No ranked movers found.</td></tr>';
+        } else {
+          rankedMovers.forEach((c, idx) => {
+            rhtml += `<tr>
             <td class="small">${idx + 1}</td>
             <td>${getBinanceLink(c.symbol)}</td>
             <td class="${c.side === 'BUY' ? 'positive' : 'negative'}">${c.side}</td>
@@ -1652,261 +1674,262 @@
             <td class="${c.side === 'BUY' ? 'negative' : 'positive'}">${c.boundaryDistance.toFixed(2)}%</td>
             <td>${formatVolume(c.volume)}</td>
           </tr>`;
-        });
-      }
+          });
+        }
 
-      document.getElementById('rankedMovers').innerHTML =
-        rhtml;
+        document.getElementById('rankedMovers').innerHTML =
+          rhtml;
 
-      // ------------------------------------------------------------
-      // Render 5-Minute Momentum Spikes
-      // ------------------------------------------------------------
-      // Merge newly found spikes with localStorage memory so a spike
-      // remains visible even if the user opens/refreshes the page later.
-      let rememberedFiveMinSpikes =
-        mergeFiveMinSpikeMemory(fiveMinSpikeData);
+        // ------------------------------------------------------------
+        // Render 5-Minute Momentum Spikes
+        // ------------------------------------------------------------
+        // Merge newly found spikes with localStorage memory so a spike
+        // remains visible even if the user opens/refreshes the page later.
+        let rememberedFiveMinSpikes =
+          mergeFiveMinSpikeMemory(fiveMinSpikeData);
 
-      // Keep a separate full-day history in browser storage.
-      // Normal refreshes only add the newly discovered completed candles.
-      mergeDailyHistory(fiveMinSpikeData);
+        // Keep a separate full-day history in browser storage.
+        // Normal refreshes only add the newly discovered completed candles.
+        mergeDailyHistory(fiveMinSpikeData);
 
-      renderFiveMinSpikes(rememberedFiveMinSpikes, false);
-      updateHistoryStatus();
+        renderFiveMinSpikes(rememberedFiveMinSpikes, false);
+        updateHistoryStatus();
 
-      document.getElementById('fiveMinSpikeLoader').style.display =
-        'none';
+        document.getElementById('fiveMinSpikeLoader').style.display =
+          'none';
 
-      document.getElementById('fiveMinSpikeTable').style.display =
-        'table';
+        document.getElementById('fiveMinSpikeTable').style.display =
+          'table';
 
-      // ------------------------------------------------------------
-      // Existing Current 4H Top Movers
-      // ------------------------------------------------------------
-      current4hData.sort(
-        (a, b) => b.absChange - a.absChange
-      );
+        // ------------------------------------------------------------
+        // Existing Current 4H Top Movers
+        // ------------------------------------------------------------
+        current4hData.sort(
+          (a, b) => b.absChange - a.absChange
+        );
 
-      let topCurrent4h =
-        current4hData.slice(0, 5);
+        let topCurrent4h =
+          current4hData.slice(0, 5);
 
-      let cur4hHtml = '';
+        let cur4hHtml = '';
 
-      if (topCurrent4h.length === 0) {
-        cur4hHtml =
-          '<tr><td colspan="4" style="text-align: center;" class="small">No active data.</td></tr>';
-      } else {
-        topCurrent4h.forEach(c => {
-          let side =
-            c.change >= 0 ? 'BUY' : 'SELL';
+        if (topCurrent4h.length === 0) {
+          cur4hHtml =
+            '<tr><td colspan="4" style="text-align: center;" class="small">No active data.</td></tr>';
+        } else {
+          topCurrent4h.forEach(c => {
+            let side =
+              c.change >= 0 ? 'BUY' : 'SELL';
 
-          let sideClass =
-            c.change >= 0
-              ? 'positive'
-              : 'negative';
+            let sideClass =
+              c.change >= 0
+                ? 'positive'
+                : 'negative';
 
-          let sign =
-            c.change >= 0 ? '+' : '';
+            let sign =
+              c.change >= 0 ? '+' : '';
 
-          cur4hHtml += `<tr>
+            cur4hHtml += `<tr>
             <td>${getBinanceLink(c.symbol)}</td>
             <td class="${sideClass}">${side}</td>
             <td class="${sideClass}">${sign}${c.change.toFixed(2)}%</td>
             <td>${formatVolume(c.volume24h)}</td>
           </tr>`;
-        });
-      }
+          });
+        }
 
-      document.getElementById('current4h').innerHTML =
-        cur4hHtml;
+        document.getElementById('current4h').innerHTML =
+          cur4hHtml;
 
-      document.getElementById('current4hLoader').style.display =
-        'none';
+        document.getElementById('current4hLoader').style.display =
+          'none';
 
-      document.getElementById('current4hTable').style.display =
-        'table';
+        document.getElementById('current4hTable').style.display =
+          'table';
 
-      // ------------------------------------------------------------
-      // Existing Previous 4H Top Movers
-      // ------------------------------------------------------------
-      previous4hData.sort(
-        (a, b) => b.absChange - a.absChange
-      );
+        // ------------------------------------------------------------
+        // Existing Previous 4H Top Movers
+        // ------------------------------------------------------------
+        previous4hData.sort(
+          (a, b) => b.absChange - a.absChange
+        );
 
-      let topPrev4h =
-        previous4hData.slice(0, 5);
+        let topPrev4h =
+          previous4hData.slice(0, 5);
 
-      let prev4hHtml = '';
+        let prev4hHtml = '';
 
-      if (topPrev4h.length === 0) {
-        prev4hHtml =
-          '<tr><td colspan="4" style="text-align: center;" class="small">No active data.</td></tr>';
-      } else {
-        topPrev4h.forEach(c => {
-          let side =
-            c.change >= 0 ? 'BUY' : 'SELL';
+        if (topPrev4h.length === 0) {
+          prev4hHtml =
+            '<tr><td colspan="4" style="text-align: center;" class="small">No active data.</td></tr>';
+        } else {
+          topPrev4h.forEach(c => {
+            let side =
+              c.change >= 0 ? 'BUY' : 'SELL';
 
-          let sideClass =
-            c.change >= 0
-              ? 'positive'
-              : 'negative';
+            let sideClass =
+              c.change >= 0
+                ? 'positive'
+                : 'negative';
 
-          let sign =
-            c.change >= 0 ? '+' : '';
+            let sign =
+              c.change >= 0 ? '+' : '';
 
-          prev4hHtml += `<tr>
+            prev4hHtml += `<tr>
             <td>${getBinanceLink(c.symbol)}</td>
             <td class="${sideClass}">${side}</td>
             <td class="${sideClass}">${sign}${c.change.toFixed(2)}%</td>
             <td>${formatVolume(c.volume24h)}</td>
           </tr>`;
-        });
-      }
+          });
+        }
 
-      document.getElementById('previous4h').innerHTML =
-        prev4hHtml;
+        document.getElementById('previous4h').innerHTML =
+          prev4hHtml;
 
-      document.getElementById('previous4hLoader').style.display =
-        'none';
+        document.getElementById('previous4hLoader').style.display =
+          'none';
 
-      document.getElementById('previous4hTable').style.display =
-        'table';
+        document.getElementById('previous4hTable').style.display =
+          'table';
 
-      // ------------------------------------------------------------
-      // Existing Current 1H Top Movers
-      // ------------------------------------------------------------
-      current1hData.sort(
-        (a, b) => b.absChange - a.absChange
-      );
+        // ------------------------------------------------------------
+        // Existing Current 1H Top Movers
+        // ------------------------------------------------------------
+        current1hData.sort(
+          (a, b) => b.absChange - a.absChange
+        );
 
-      let topCurrent1h =
-        current1hData.slice(0, 5);
+        let topCurrent1h =
+          current1hData.slice(0, 5);
 
-      let cur1hHtml = '';
+        let cur1hHtml = '';
 
-      if (topCurrent1h.length === 0) {
-        cur1hHtml =
-          '<tr><td colspan="4" style="text-align: center;" class="small">No active data.</td></tr>';
-      } else {
-        topCurrent1h.forEach(c => {
-          let side =
-            c.change >= 0 ? 'BUY' : 'SELL';
+        if (topCurrent1h.length === 0) {
+          cur1hHtml =
+            '<tr><td colspan="4" style="text-align: center;" class="small">No active data.</td></tr>';
+        } else {
+          topCurrent1h.forEach(c => {
+            let side =
+              c.change >= 0 ? 'BUY' : 'SELL';
 
-          let sideClass =
-            c.change >= 0
-              ? 'positive'
-              : 'negative';
+            let sideClass =
+              c.change >= 0
+                ? 'positive'
+                : 'negative';
 
-          let sign =
-            c.change >= 0 ? '+' : '';
+            let sign =
+              c.change >= 0 ? '+' : '';
 
-          cur1hHtml += `<tr>
+            cur1hHtml += `<tr>
             <td>${getBinanceLink(c.symbol)}</td>
             <td class="${sideClass}">${side}</td>
             <td class="${sideClass}">${sign}${c.change.toFixed(2)}%</td>
             <td>${formatVolume(c.volume24h)}</td>
           </tr>`;
-        });
-      }
+          });
+        }
 
-      document.getElementById('current1h').innerHTML =
-        cur1hHtml;
+        document.getElementById('current1h').innerHTML =
+          cur1hHtml;
 
-      document.getElementById('current1hLoader').style.display =
-        'none';
+        document.getElementById('current1hLoader').style.display =
+          'none';
 
-      document.getElementById('current1hTable').style.display =
-        'table';
+        document.getElementById('current1hTable').style.display =
+          'table';
 
-      // ------------------------------------------------------------
-      // Existing Previous 1H Top Movers
-      // ------------------------------------------------------------
-      previous1hData.sort(
-        (a, b) => b.absChange - a.absChange
-      );
+        // ------------------------------------------------------------
+        // Existing Previous 1H Top Movers
+        // ------------------------------------------------------------
+        previous1hData.sort(
+          (a, b) => b.absChange - a.absChange
+        );
 
-      let topPrev1h =
-        previous1hData.slice(0, 5);
+        let topPrev1h =
+          previous1hData.slice(0, 5);
 
-      let prev1hHtml = '';
+        let prev1hHtml = '';
 
-      if (topPrev1h.length === 0) {
-        prev1hHtml =
-          '<tr><td colspan="4" style="text-align: center;" class="small">No active data.</td></tr>';
-      } else {
-        topPrev1h.forEach(c => {
-          let side =
-            c.change >= 0 ? 'BUY' : 'SELL';
+        if (topPrev1h.length === 0) {
+          prev1hHtml =
+            '<tr><td colspan="4" style="text-align: center;" class="small">No active data.</td></tr>';
+        } else {
+          topPrev1h.forEach(c => {
+            let side =
+              c.change >= 0 ? 'BUY' : 'SELL';
 
-          let sideClass =
-            c.change >= 0
-              ? 'positive'
-              : 'negative';
+            let sideClass =
+              c.change >= 0
+                ? 'positive'
+                : 'negative';
 
-          let sign =
-            c.change >= 0 ? '+' : '';
+            let sign =
+              c.change >= 0 ? '+' : '';
 
-          prev1hHtml += `<tr>
+            prev1hHtml += `<tr>
             <td>${getBinanceLink(c.symbol)}</td>
             <td class="${sideClass}">${side}</td>
             <td class="${sideClass}">${sign}${c.change.toFixed(2)}%</td>
             <td>${formatVolume(c.volume24h)}</td>
           </tr>`;
-        });
+          });
+        }
+
+        document.getElementById('previous1h').innerHTML =
+          prev1hHtml;
+
+        document.getElementById('previous1hLoader').style.display =
+          'none';
+
+        document.getElementById('previous1hTable').style.display =
+          'table';
+
+        // ------------------------------------------------------------
+        // Finish loading
+        // ------------------------------------------------------------
+        document.getElementById('gainersLoader').style.display =
+          'none';
+
+        document.getElementById('gainersTable').style.display =
+          'table';
+
+        document.getElementById('losersLoader').style.display =
+          'none';
+
+        document.getElementById('losersTable').style.display =
+          'table';
+
+        document.getElementById('lastUpdated').innerText =
+          'Last updated: ' +
+          new Date().toLocaleTimeString();
+
+      } catch (e) {
+        console.error(
+          "Error fetching or parsing scanner data:",
+          e
+        );
+
+        document.getElementById('lastUpdated').innerText =
+          'Update failed. Retrying...';
       }
-
-      document.getElementById('previous1h').innerHTML =
-        prev1hHtml;
-
-      document.getElementById('previous1hLoader').style.display =
-        'none';
-
-      document.getElementById('previous1hTable').style.display =
-        'table';
-
-      // ------------------------------------------------------------
-      // Finish loading
-      // ------------------------------------------------------------
-      document.getElementById('gainersLoader').style.display =
-        'none';
-
-      document.getElementById('gainersTable').style.display =
-        'table';
-
-      document.getElementById('losersLoader').style.display =
-        'none';
-
-      document.getElementById('losersTable').style.display =
-        'table';
-
-      document.getElementById('lastUpdated').innerText =
-        'Last updated: ' +
-        new Date().toLocaleTimeString();
-
-    } catch (e) {
-      console.error(
-        "Error fetching or parsing scanner data:",
-        e
-      );
-
-      document.getElementById('lastUpdated').innerText =
-        'Update failed. Retrying...';
     }
-  }
 
-  // Load configuration first, then run scanner.
-  async function init() {
-    // Do not block the scanner indefinitely on ignored_coins.txt.
-    // If it loads, use it; if not, the built-in ignored list remains active.
-    await loadIgnoredCoins();
+    // Load configuration first, then run scanner.
+    async function init() {
+      // Do not block the scanner indefinitely on ignored_coins.txt.
+      // If it loads, use it; if not, the built-in ignored list remains active.
+      await loadIgnoredCoins();
 
-    fetchData();
+      fetchData();
 
-    // Existing refresh interval: 60 seconds.
-    setInterval(fetchData, 60000);
-  }
+      // Existing refresh interval: 60 seconds.
+      setInterval(fetchData, 60000);
+    }
 
-  init();
-</script>
+    init();
+  </script>
 
 </body>
+
 </html>
