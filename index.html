@@ -477,6 +477,7 @@
             <th>Symbol</th>
             <th>5M Range</th>
             <th>Direction</th>
+            <th>Count</th>
             <th>Open</th>
             <th>High</th>
             <th>Low</th>
@@ -1000,13 +1001,21 @@
     }
 
     function renderFiveMinSpikes(spikes, showAll = false) {
+      const todayHistory = getTodayDailyHistory();
+      const countMap = new Map();
+      todayHistory.forEach(s => {
+        if (!s || !s.symbol || !s.direction) return;
+        const key = `${s.symbol}_${s.direction}`;
+        countMap.set(key, (countMap.get(key) || 0) + 1);
+      });
+
       const rows = showAll ? spikes : spikes.slice(0, MAX_FIVE_MIN_SPIKES);
       let html = '';
 
       if (rows.length === 0) {
         html = `
         <tr>
-          <td colspan="10" style="text-align: center;" class="small">
+          <td colspan="11" style="text-align: center;" class="small">
             No 5-minute candles with range ≥ ${FIVE_MIN_RANGE_THRESHOLD.toFixed(1)}%
             recorded for today's history.
           </td>
@@ -1015,6 +1024,7 @@
         rows.forEach((c, idx) => {
           const directionClass = c.direction === 'UP' ? 'positive' : 'negative';
           const directionSymbol = c.direction === 'UP' ? '🟢 UP' : '🔴 DOWN';
+          const count = countMap.get(`${c.symbol}_${c.direction}`) || 1;
 
           html += `
           <tr>
@@ -1022,6 +1032,7 @@
             <td>${getBinanceLink(c.symbol)}</td>
             <td class="vol-surge">${Number(c.range).toFixed(2)}%</td>
             <td class="${directionClass}">${directionSymbol}</td>
+            <td class="small" style="font-weight: bold;">${count}×</td>
             <td>${c.open}</td>
             <td>${c.high}</td>
             <td>${c.low}</td>
