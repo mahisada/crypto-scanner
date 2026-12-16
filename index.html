@@ -596,7 +596,7 @@
     <!-- Top Movers Ranked Panel -->
     <div class="panel">
       <div class="panel-title momentum">
-        <span>🔥 Ranked Top Movers (TOP_COUNT = 10)</span>
+        <span>🔥 Ranked Top Movers (TOP_COUNT = 24)</span>
         <span class="small" style="font-weight: normal; font-size: 0.8rem;">(Sorted by absolute daily return since 5:30
           IST)</span>
       </div>
@@ -674,10 +674,12 @@
   </div>
 
   <script>
-    // Default list of ignored coins - will be updated from ignored_coins.txt if available
-    let ignoredCoins = ["BTCUSDT", "ETCUSDT", "XAUUSDT", "SOLUSDT", "XAGUSDT"];
+    // Default list of ignored coins (matches AutoTrade2.0/ignored_coins.txt)
+    let ignoredCoins = ["BTCUSDT", "ETHUSDT", "XAUUSDT", "SOLUSDT", "XAGUSDT", "XRPUSDT", "DOGEUSDT", "1000PEPEUSDT", "SHIBUSDT"];
 
     const MIN_VOLUME_USDT = 50000000;
+    const RANKED_TOP_N = 24;
+    const UNIVERSE_TOP_VOLUME_N = 50;
 
     // 1-minute momentum-spike settings
     const FIVE_MIN_RANGE_THRESHOLD = 3.5;
@@ -728,6 +730,48 @@
         close,
         candleTime
       };
+    }
+
+    let _coindcxActiveSet = null;
+    let _coindcxActiveTs = 0;
+
+    async function getActiveCoinDCXSet() {
+      const now = Date.now();
+      if (_coindcxActiveSet && (now - _coindcxActiveTs) < 300000) {
+        return _coindcxActiveSet;
+      }
+      try {
+        const list = await fetchJSONWithTimeout(
+          'https://api.coindcx.com/exchange/v1/derivatives/futures/data/active_instruments?margin_currency_short_name[]=INR',
+          5000
+        );
+        if (Array.isArray(list) && list.length > 0) {
+          const set = new Set();
+          list.forEach(p => {
+            if (typeof p === 'string' && p.startsWith('B-') && p.endsWith('_USDT')) {
+              set.add(p.slice(2).replace('_', '').toUpperCase());
+            }
+          });
+          _coindcxActiveSet = set;
+          _coindcxActiveTs = now;
+          return set;
+        }
+      } catch (e) {
+        console.warn('CoinDCX active_instruments unavailable (CORS/network), using Binance universe:', e);
+      }
+      return _coindcxActiveSet;
+    }
+
+    function filterUniverseCoins(ticker, coindcxSet) {
+      return ticker
+        .filter(c =>
+          c.symbol.endsWith('USDT') &&
+          parseFloat(c.quoteVolume) >= MIN_VOLUME_USDT &&
+          !ignoredCoins.includes(c.symbol) &&
+          (!coindcxSet || coindcxSet.has(c.symbol))
+        )
+        .sort((a, b) => parseFloat(b.quoteVolume) - parseFloat(a.quoteVolume))
+        .slice(0, UNIVERSE_TOP_VOLUME_N);
     }
 
     // Prevent a slow/stalled network request from keeping the whole scanner
@@ -1101,27 +1145,19 @@
       if (status) status.textContent = 'Backfilling today from 05:30 AM IST...';
 
       try {
-        // Use the same current scanner universe: top 50 USDT pairs by
-        // current 24H quote volume, >= $50M, excluding ignored coins.
-        const ticker = await fetchJSONWithTimeout(
-          'https://fapi.binance.com/fapi/v1/ticker/24hr',
-          10000
-        );
+        // Use the exact same AutoTrade2.0 universe: Binance Futures USDT >= $50M,
+        // active on CoinDCX INR (when reachable), excluding ignored coins, Top 50 by volume,
+        // then ranked by |Today %| -> Top 24.
+        const [ticker, coindcxSet] = await Promise.all([
+          fetchJSONWithTimeout('https://fapi.binance.com/fapi/v1/ticker/24hr', 10000),
+          getActiveCoinDCXSet()
+        ]);
 
-        const coins = ticker
-          .filter(c =>
-            c.symbol.endsWith('USDT') &&
-            parseFloat(c.quoteVolume) >= MIN_VOLUME_USDT &&
-            !ignoredCoins.includes(c.symbol)
-          )
-          .sort((a, b) =>
-            parseFloat(b.quoteVolume) - parseFloat(a.quoteVolume)
-          )
-          .slice(0, 50);
+        const coins = filterUniverseCoins(ticker, coindcxSet);
 
         const dayStart = getISTDayStart();
         const now = Date.now();
-        const allSpikes = [];
+        const coinResults = [];
 
         let completed = 0;
 
@@ -1136,6 +1172,7 @@
               const dayOpen = parseFloat(k1m[0][1]);
               const latestClose = parseFloat(k1m[k1m.length - 1][4]);
               const todayChange = dayOpen > 0 ? ((latestClose - dayOpen) / dayOpen) * 100 : 0;
+              const spikes = [];
 
               k1m.forEach(candle => {
                 const candleTime = Number(candle[0]);
@@ -1144,9 +1181,14 @@
                 if (candleTime >= dayStart && closeTime < now) {
                   const spike = evaluateOneMinSpike(coin.symbol, candle, todayChange);
                   if (spike) {
-                    allSpikes.push(spike);
+                    spikes.push(spike);
                   }
                 }
+              });
+
+              coinResults.push({
+                absChange: Math.abs(todayChange),
+                spikes
               });
             }
           } catch (e) {
@@ -1159,6 +1201,9 @@
             }
           }
         }));
+
+        coinResults.sort((a, b) => b.absChange - a.absChange);
+        const allSpikes = coinResults.slice(0, RANKED_TOP_N).flatMap(r => r.spikes);
 
         mergeDailyHistory(allSpikes);
         renderFiveMinSpikes(getTodayDailyHistory(), true);
@@ -1334,15 +1379,11 @@
         const yestEndMs = todayStartMs - (30 * 60 * 1000) - 1; // 04:59:59.999 AM IST
         const yestDateKey = getISTDateKey(yestStartMs);
 
-        const ticker = await fetchJSONWithTimeout('https://fapi.binance.com/fapi/v1/ticker/24hr', 10000);
-        const coins = ticker
-          .filter(c =>
-            c.symbol.endsWith('USDT') &&
-            parseFloat(c.quoteVolume) >= MIN_VOLUME_USDT &&
-            !ignoredCoins.includes(c.symbol)
-          )
-          .sort((a, b) => parseFloat(b.quoteVolume) - parseFloat(a.quoteVolume))
-          .slice(0, 50);
+        const [ticker, coindcxSet] = await Promise.all([
+          fetchJSONWithTimeout('https://fapi.binance.com/fapi/v1/ticker/24hr', 10000),
+          getActiveCoinDCXSet()
+        ]);
+        const coins = filterUniverseCoins(ticker, coindcxSet);
 
         const yestSpikes = [];
         const yestMovers = [];
@@ -1384,9 +1425,12 @@
           }
         }));
 
-        yestSpikes.sort((a, b) => (b.candleTime !== a.candleTime ? b.candleTime - a.candleTime : b.range - a.range));
         yestMovers.sort((a, b) => b.absChange - a.absChange);
-        const topRanked = yestMovers.slice(0, 16);
+        const topRanked = yestMovers.slice(0, RANKED_TOP_N);
+        const topRankedSet = new Set(topRanked.map(m => m.symbol));
+        const filteredYestSpikes = yestSpikes
+          .filter(s => topRankedSet.has(s.symbol))
+          .sort((a, b) => (b.candleTime !== a.candleTime ? b.candleTime - a.candleTime : b.range - a.range));
 
         const { jsPDF } = window.jspdf;
         const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
@@ -1400,7 +1444,7 @@
           21
         );
 
-        const rows = yestSpikes.map((c, i) => [
+        const rows = filteredYestSpikes.map((c, i) => [
           i + 1,
           c.symbol,
           `${Number(c.range).toFixed(2)}%`,
@@ -1436,9 +1480,9 @@
 
         const finalY = doc.lastAutoTable ? doc.lastAutoTable.finalY + 7 : 35;
         doc.setFontSize(8);
-        const up = yestSpikes.filter(c => c.direction === 'UP').length;
-        const down = yestSpikes.length - up;
-        doc.text(`Total spikes: ${yestSpikes.length} | UP: ${up} | DOWN: ${down}`, 14, finalY);
+        const up = filteredYestSpikes.filter(c => c.direction === 'UP').length;
+        const down = filteredYestSpikes.length - up;
+        doc.text(`Total spikes: ${filteredYestSpikes.length} | UP: ${up} | DOWN: ${down}`, 14, finalY);
 
         if (topRanked.length > 0) {
           _appendRankedTableToPDF(doc, topRanked, `Yesterday's Ranked Top Movers (05:30 AM → 04:59 AM IST)`, finalY + 8);
@@ -1503,25 +1547,15 @@
 
     async function fetchData() {
       try {
-        // 1. Fetch Binance Futures 24H tickers
-        let ticker = await fetchJSONWithTimeout(
-          'https://fapi.binance.com/fapi/v1/ticker/24hr',
-          10000
-        );
+        // 1. Fetch Binance Futures 24H tickers & CoinDCX active INR pairs
+        let [ticker, coindcxSet] = await Promise.all([
+          fetchJSONWithTimeout('https://fapi.binance.com/fapi/v1/ticker/24hr', 10000),
+          getActiveCoinDCXSet()
+        ]);
 
-        // 2. Filter using existing strategy conditions:
-        //    USDT pairs, volume >= $50M, not ignored.
-        //    Keep the existing top-50 limit for resource efficiency.
-        let coins = ticker
-          .filter(c =>
-            c.symbol.endsWith('USDT') &&
-            parseFloat(c.quoteVolume) >= MIN_VOLUME_USDT &&
-            !ignoredCoins.includes(c.symbol)
-          )
-          .sort((a, b) =>
-            parseFloat(b.quoteVolume) - parseFloat(a.quoteVolume)
-          )
-          .slice(0, 50);
+        // 2. Filter using AutoTrade2.0 universe:
+        //    USDT pairs, volume >= $50M, active on CoinDCX INR, not ignored, top 50 by volume.
+        let coins = filterUniverseCoins(ticker, coindcxSet);
 
         if (coins.length === 0) {
           let emptyRow =
@@ -1852,8 +1886,12 @@
         );
 
         let rankedMovers =
-          allMovers.slice(0, 10);
+          allMovers.slice(0, RANKED_TOP_N);
         window.latestRankedMovers = rankedMovers;
+
+        // Filter 1M spikes to First 24 Ranked coins (matching AutoTrade2.0)
+        const rankedSymbolSet = new Set(rankedMovers.map(m => m.symbol));
+        fiveMinSpikeData = fiveMinSpikeData.filter(s => rankedSymbolSet.has(s.symbol));
 
         let rhtml = '';
 
