@@ -437,12 +437,12 @@
       </div>
     </div>
 
-    <!-- NEW: 1-Minute Sudden Spike Panel -->
+    <!-- 5-Minute Momentum Spike Panel -->
     <div class="panel">
       <div class="panel-title exploding">
-        <span>🔥 1-Minute Momentum Spikes</span>
+        <span>🔥 5-Minute Momentum Spikes</span>
         <span class="small" style="font-weight: normal; font-size: 0.8rem;">
-          (Last 12 completed 1M candles + 60-minute memory, Range &gt; 3.5%, Body &gt; 1.5%, Today Dir)
+          (Last 12 completed 5M candles + 60-minute memory, Range &ge; 4.0%, Today Dir)
         </span>
       </div>
 
@@ -467,7 +467,7 @@
 
       <div id="fiveMinSpikeLoader" class="loading-container">
         <div class="spinner"></div>
-        <div>Scanning completed 1-minute candles...</div>
+        <div>Scanning completed 5-minute candles...</div>
       </div>
 
       <table id="fiveMinSpikeTable" style="display: none;">
@@ -475,8 +475,7 @@
           <tr>
             <th>Rank</th>
             <th>Symbol</th>
-            <th>1M Range</th>
-            <th>Body %</th>
+            <th>5M Range</th>
             <th>Direction</th>
             <th>Count</th>
             <th>Open</th>
@@ -681,17 +680,16 @@
     const RANKED_TOP_N = 24;
     const UNIVERSE_TOP_VOLUME_N = 50;
 
-    // 1-minute momentum-spike settings
-    const FIVE_MIN_RANGE_THRESHOLD = 3.5;
-    const ONE_MIN_BODY_THRESHOLD = 1.5;
+    // 5-minute momentum-spike settings
+    const FIVE_MIN_RANGE_THRESHOLD = 4.0;
     const FIVE_MIN_LOOKBACK_CANDLES = 12;
     const FIVE_MIN_MEMORY_MINUTES = 60;
     const MAX_FIVE_MIN_SPIKES = 20;
-    const FIVE_MIN_MEMORY_KEY = 'momentumScanner_1m_spikes_v1';
-    const DAILY_HISTORY_KEY = 'momentumScanner_1m_daily_history_v1';
+    const FIVE_MIN_MEMORY_KEY = 'momentumScanner_5m_spikes_v1';
+    const DAILY_HISTORY_KEY = 'momentumScanner_5m_daily_history_v1';
     const DAILY_HISTORY_RETENTION_DAYS = 7;
 
-    function evaluateOneMinSpike(symbol, candle, todayChange) {
+    function evaluateFiveMinSpike(symbol, candle, todayChange) {
       if (!candle || !Number.isFinite(todayChange) || todayChange === 0) return null;
       const candleTime = Number(candle[0]);
       const open = parseFloat(candle[1]);
@@ -710,8 +708,7 @@
         return null;
       }
       const range = ((high - low) / low) * 100;
-      const body = (Math.abs(close - open) / open) * 100;
-      if (range <= FIVE_MIN_RANGE_THRESHOLD || body <= ONE_MIN_BODY_THRESHOLD) {
+      if (range < FIVE_MIN_RANGE_THRESHOLD) {
         return null;
       }
       const direction = close > open ? 'UP' : (close < open ? 'DOWN' : null);
@@ -722,7 +719,6 @@
       return {
         symbol,
         range,
-        body,
         direction,
         open,
         high,
@@ -1102,8 +1098,8 @@
       if (rows.length === 0) {
         html = `
         <tr>
-          <td colspan="12" style="text-align: center;" class="small">
-            No 1-minute candles with range &gt; ${FIVE_MIN_RANGE_THRESHOLD.toFixed(1)}% &amp; body &gt; ${ONE_MIN_BODY_THRESHOLD.toFixed(1)}%
+          <td colspan="11" style="text-align: center;" class="small">
+            No 5-minute candles with range &ge; ${FIVE_MIN_RANGE_THRESHOLD.toFixed(1)}%
             in today's direction recorded.
           </td>
         </tr>`;
@@ -1112,16 +1108,12 @@
           const directionClass = c.direction === 'UP' ? 'positive' : 'negative';
           const directionSymbol = c.direction === 'UP' ? '🟢 UP' : '🔴 DOWN';
           const count = countMap.get(`${c.symbol}_${c.direction}`) || 1;
-          const bodyPct = Number.isFinite(Number(c.body))
-            ? Number(c.body).toFixed(2) + '%'
-            : (c.open > 0 ? ((Math.abs(c.close - c.open) / c.open) * 100).toFixed(2) + '%' : '--');
 
           html += `
           <tr>
             <td class="small">${idx + 1}</td>
             <td>${getBinanceLink(c.symbol)}</td>
             <td class="vol-surge">${Number(c.range).toFixed(2)}%</td>
-            <td class="vol-high">${bodyPct}</td>
             <td class="${directionClass}">${directionSymbol}</td>
             <td class="small" style="font-weight: bold;">${count}×</td>
             <td>${c.open}</td>
@@ -1163,23 +1155,23 @@
 
         await Promise.all(coins.map(async coin => {
           try {
-            const k1m = await fetchJSONWithTimeout(
-              `https://fapi.binance.com/fapi/v1/klines?symbol=${coin.symbol}&interval=1m&startTime=${dayStart}&limit=1500`,
+            const k5m = await fetchJSONWithTimeout(
+              `https://fapi.binance.com/fapi/v1/klines?symbol=${coin.symbol}&interval=5m&startTime=${dayStart}&limit=1500`,
               10000
             );
 
-            if (Array.isArray(k1m) && k1m.length > 0) {
-              const dayOpen = parseFloat(k1m[0][1]);
-              const latestClose = parseFloat(k1m[k1m.length - 1][4]);
+            if (Array.isArray(k5m) && k5m.length > 0) {
+              const dayOpen = parseFloat(k5m[0][1]);
+              const latestClose = parseFloat(k5m[k5m.length - 1][4]);
               const todayChange = dayOpen > 0 ? ((latestClose - dayOpen) / dayOpen) * 100 : 0;
               const spikes = [];
 
-              k1m.forEach(candle => {
+              k5m.forEach(candle => {
                 const candleTime = Number(candle[0]);
                 const closeTime = Number(candle[6]);
 
                 if (candleTime >= dayStart && closeTime < now) {
-                  const spike = evaluateOneMinSpike(coin.symbol, candle, todayChange);
+                  const spike = evaluateFiveMinSpike(coin.symbol, candle, todayChange);
                   if (spike) {
                     spikes.push(spike);
                   }
@@ -1245,11 +1237,11 @@
       });
 
       doc.setFontSize(16);
-      doc.text('1-Minute Momentum Spike History', 14, 14);
+      doc.text('5-Minute Momentum Spike History', 14, 14);
 
       doc.setFontSize(9);
       doc.text(
-        `Date: ${dateText} | Period: 05:30 AM IST → Now | Range > ${FIVE_MIN_RANGE_THRESHOLD.toFixed(1)}% | Body > ${ONE_MIN_BODY_THRESHOLD.toFixed(1)}% | Today Dir | Vol ≥ $${(MIN_VOLUME_USDT / 1000000).toFixed(0)}M`,
+        `Date: ${dateText} | Period: 05:30 AM IST → Now | Range ≥ ${FIVE_MIN_RANGE_THRESHOLD.toFixed(1)}% | Today Dir | Vol ≥ $${(MIN_VOLUME_USDT / 1000000).toFixed(0)}M`,
         14,
         21
       );
@@ -1258,7 +1250,6 @@
         i + 1,
         c.symbol,
         `${Number(c.range).toFixed(2)}%`,
-        `${(Number.isFinite(Number(c.body)) ? Number(c.body) : (c.open > 0 ? (Math.abs(c.close - c.open) / c.open) * 100 : 0)).toFixed(2)}%`,
         c.direction,
         Number(c.open).toString(),
         Number(c.high).toString(),
@@ -1275,7 +1266,7 @@
 
       doc.autoTable({
         startY: 27,
-        head: [['#', 'Symbol', '1M Range', 'Body %', 'Direction', 'Open', 'High', 'Low', 'Close', 'Candle Time (IST)']],
+        head: [['#', 'Symbol', '5M Range', 'Direction', 'Open', 'High', 'Low', 'Close', 'Candle Time (IST)']],
         body: rows,
         theme: 'grid',
         styles: {
@@ -1288,14 +1279,13 @@
         },
         columnStyles: {
           0: { cellWidth: 10 },
-          1: { cellWidth: 25 },
-          2: { cellWidth: 18 },
-          3: { cellWidth: 18 },
-          4: { cellWidth: 18 },
-          9: { cellWidth: 35 }
+          1: { cellWidth: 28 },
+          2: { cellWidth: 20 },
+          3: { cellWidth: 20 },
+          8: { cellWidth: 38 }
         },
         didParseCell: function (data) {
-          if (data.section === 'body' && data.column.index === 4) {
+          if (data.section === 'body' && data.column.index === 3) {
             data.cell.styles.textColor =
               data.cell.raw === 'UP' ? [0, 150, 80] : [210, 30, 60];
             data.cell.styles.fontStyle = 'bold';
@@ -1314,7 +1304,7 @@
 
       doc.setFontSize(8);
       doc.text(
-        `Total spikes: ${total} | UP: ${up} | DOWN: ${down} | Largest 1M range: ${largest.toFixed(2)}%`,
+        `Total spikes: ${total} | UP: ${up} | DOWN: ${down} | Largest 5M range: ${largest.toFixed(2)}%`,
         14,
         finalY
       );
@@ -1324,7 +1314,7 @@
         _appendRankedTableToPDF(doc, rankedList, 'Ranked Top Movers (Sorted by |Daily Return| since 05:30 AM IST)', finalY + 8);
       }
 
-      doc.save(`1M_Momentum_History_${getISTDateKey()}.pdf`);
+      doc.save(`5M_Momentum_History_${getISTDateKey()}.pdf`);
     }
 
     function _appendRankedTableToPDF(doc, rankedList, title, startY) {
@@ -1391,13 +1381,13 @@
 
         await Promise.all(coins.map(async coin => {
           try {
-            const k1m = await fetchJSONWithTimeout(
-              `https://fapi.binance.com/fapi/v1/klines?symbol=${coin.symbol}&interval=1m&startTime=${yestStartMs}&endTime=${yestEndMs}&limit=1500`,
+            const k5m = await fetchJSONWithTimeout(
+              `https://fapi.binance.com/fapi/v1/klines?symbol=${coin.symbol}&interval=5m&startTime=${yestStartMs}&endTime=${yestEndMs}&limit=1500`,
               10000
             );
-            if (Array.isArray(k1m) && k1m.length > 0) {
-              const startPrice = parseFloat(k1m[0][1]);
-              const endPrice = parseFloat(k1m[k1m.length - 1][4]);
+            if (Array.isArray(k5m) && k5m.length > 0) {
+              const startPrice = parseFloat(k5m[0][1]);
+              const endPrice = parseFloat(k5m[k5m.length - 1][4]);
               let change = 0;
               if (Number.isFinite(startPrice) && Number.isFinite(endPrice) && startPrice > 0) {
                 change = ((endPrice - startPrice) / startPrice) * 100;
@@ -1410,8 +1400,8 @@
                 });
               }
 
-              k1m.forEach(candle => {
-                const spike = evaluateOneMinSpike(coin.symbol, candle, change);
+              k5m.forEach(candle => {
+                const spike = evaluateFiveMinSpike(coin.symbol, candle, change);
                 if (spike) {
                   yestSpikes.push(spike);
                 }
@@ -1436,10 +1426,10 @@
         const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
 
         doc.setFontSize(16);
-        doc.text(`Yesterday's 1-Minute Momentum Spike History (${yestDateKey})`, 14, 14);
+        doc.text(`Yesterday's 5-Minute Momentum Spike History (${yestDateKey})`, 14, 14);
         doc.setFontSize(9);
         doc.text(
-          `Session: 05:30 AM IST → 04:59 AM IST | Range > ${FIVE_MIN_RANGE_THRESHOLD.toFixed(1)}% | Body > ${ONE_MIN_BODY_THRESHOLD.toFixed(1)}% | Today Dir | Vol ≥ $${(MIN_VOLUME_USDT / 1000000).toFixed(0)}M`,
+          `Session: 05:30 AM IST → 04:59 AM IST | Range ≥ ${FIVE_MIN_RANGE_THRESHOLD.toFixed(1)}% | Today Dir | Vol ≥ $${(MIN_VOLUME_USDT / 1000000).toFixed(0)}M`,
           14,
           21
         );
@@ -1448,7 +1438,6 @@
           i + 1,
           c.symbol,
           `${Number(c.range).toFixed(2)}%`,
-          `${Number(c.body || 0).toFixed(2)}%`,
           c.direction,
           Number(c.open).toString(),
           Number(c.high).toString(),
@@ -1465,13 +1454,13 @@
 
         doc.autoTable({
           startY: 27,
-          head: [['#', 'Symbol', '1M Range', 'Body %', 'Direction', 'Open', 'High', 'Low', 'Close', 'Candle Time (IST)']],
-          body: rows.length ? rows : [['-', 'No matching 1M spikes', '-', '-', '-', '-', '-', '-', '-', '-']],
+          head: [['#', 'Symbol', '5M Range', 'Direction', 'Open', 'High', 'Low', 'Close', 'Candle Time (IST)']],
+          body: rows.length ? rows : [['-', 'No matching 5M spikes', '-', '-', '-', '-', '-', '-', '-']],
           theme: 'grid',
           styles: { fontSize: 7, cellPadding: 1.8 },
           headStyles: { fontSize: 7, fontStyle: 'bold' },
           didParseCell: function (data) {
-            if (data.section === 'body' && data.column.index === 4) {
+            if (data.section === 'body' && data.column.index === 3) {
               data.cell.styles.textColor = data.cell.raw === 'UP' ? [0, 150, 80] : [210, 30, 60];
               data.cell.styles.fontStyle = 'bold';
             }
@@ -1488,7 +1477,7 @@
           _appendRankedTableToPDF(doc, topRanked, `Yesterday's Ranked Top Movers (05:30 AM → 04:59 AM IST)`, finalY + 8);
         }
 
-        doc.save(`1M_Momentum_Yesterday_${yestDateKey}.pdf`);
+        doc.save(`5M_Momentum_Yesterday_${yestDateKey}.pdf`);
         updateHistoryStatus('yesterday PDF downloaded');
       } catch (e) {
         console.error('Yesterday PDF failed:', e);
@@ -1623,7 +1612,7 @@
           let symbol = coin.symbol;
 
           try {
-            let [k5, k1d, k1m] = await Promise.all([
+            let [k5, k1d] = await Promise.all([
               fetchJSONWithTimeout(
                 `https://fapi.binance.com/fapi/v1/klines?symbol=${symbol}&interval=5m&limit=300`,
                 10000
@@ -1631,11 +1620,6 @@
 
               fetchJSONWithTimeout(
                 `https://fapi.binance.com/fapi/v1/klines?symbol=${symbol}&interval=1d&limit=3`,
-                10000
-              ),
-
-              fetchJSONWithTimeout(
-                `https://fapi.binance.com/fapi/v1/klines?symbol=${symbol}&interval=1m&limit=30`,
                 10000
               )
             ]);
@@ -1684,17 +1668,17 @@
                 : null;
 
             // ------------------------------------------------------------
-            // 1-MINUTE MOMENTUM SPIKE DETECTOR
+            // 5-MINUTE MOMENTUM SPIKE DETECTOR
             // ------------------------------------------------------------
-            // Inspect the last 12 COMPLETED 1M candles (excluding forming candle).
-            // Requires Range > 3.5%, Body > 1.5%, and alignment with Today's direction.
-            if (Array.isArray(k1m) && k1m.length > 0 && indiaChange !== null) {
-              const completed1m = k1m
+            // Inspect the last 12 COMPLETED 5M candles (excluding forming candle).
+            // Requires Range >= 4.0% and alignment with Today's direction.
+            if (Array.isArray(k5) && k5.length > 0 && indiaChange !== null) {
+              const completed5m = k5
                 .filter(c => Number(c[6]) < Date.now())
                 .slice(-FIVE_MIN_LOOKBACK_CANDLES);
 
-              completed1m.forEach(candle => {
-                const spike = evaluateOneMinSpike(symbol, candle, indiaChange);
+              completed5m.forEach(candle => {
+                const spike = evaluateFiveMinSpike(symbol, candle, indiaChange);
                 if (spike) {
                   fiveMinSpikeData.push(spike);
                 }
@@ -1889,7 +1873,7 @@
           allMovers.slice(0, RANKED_TOP_N);
         window.latestRankedMovers = rankedMovers;
 
-        // Filter 1M spikes to First 24 Ranked coins (matching AutoTrade2.0)
+        // Filter 5M spikes to First 24 Ranked coins (matching AutoTrade2.0)
         const rankedSymbolSet = new Set(rankedMovers.map(m => m.symbol));
         fiveMinSpikeData = fiveMinSpikeData.filter(s => rankedSymbolSet.has(s.symbol));
 
