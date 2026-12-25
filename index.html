@@ -1182,7 +1182,7 @@
 
         let completed = 0;
 
-        await Promise.all(coins.map(async coin => {
+        await mapWithConcurrency(coins, 12, async coin => {
           try {
             const k5m = await fetchJSONWithTimeout(
               `https://fapi.binance.com/fapi/v1/klines?symbol=${coin.symbol}&interval=5m&startTime=${dayStart}&limit=1500`,
@@ -1221,12 +1221,15 @@
                 `Backfilling 05:30 AM IST → now... ${completed}/${coins.length} coins`;
             }
           }
-        }));
+        });
 
         coinResults.sort((a, b) => b.absChange - a.absChange);
         const allSpikes = coinResults.slice(0, RANKED_TOP_N).flatMap(r => r.spikes);
 
         mergeDailyHistory(allSpikes);
+        isShowingFullHistory = true;
+        const showBtn = document.getElementById('showHistoryBtn');
+        if (showBtn) showBtn.textContent = '⚡ Live 60m Spikes';
         renderFiveMinSpikes(getTodayDailyHistory(), true);
         updateHistoryStatus(`backfill complete`);
       } catch (e) {
