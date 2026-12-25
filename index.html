@@ -1578,14 +1578,22 @@
 
     let marketWs = null;
     let wsReconnectTimer = null;
+    let wsWatchdogTimer = null;
     let wsReconnectDelay = 1500;
     let wsFailureCount = 0;
+    let wsEndpointIndex = 0;
+    let lastWsMessageTs = 0;
     let fallbackPollingTimer = null;
     let renderTimer = null;
     let lastRenderTs = 0;
     let isBootstrapped = false;
     let activeDateKey = getISTDateKey();
     let isShowingFullHistory = false;
+
+    const WS_ENDPOINTS = [
+      'wss://fstream.binance.com/stream',
+      'wss://fstream.binance.com/market/stream'
+    ];
 
     function setScannerStatus(mode, text) {
       const el = document.getElementById('lastUpdated');
@@ -1713,6 +1721,10 @@
         clearTimeout(wsReconnectTimer);
         wsReconnectTimer = null;
       }
+      if (wsWatchdogTimer) {
+        clearInterval(wsWatchdogTimer);
+        wsWatchdogTimer = null;
+      }
       if (marketWs) {
         try {
           marketWs.onclose = null;
@@ -1723,35 +1735,59 @@
       }
 
       const streams = ['!ticker@arr', ...symbols.map(s => `${s.toLowerCase()}@kline_5m`)];
-      const wsUrl = `wss://fstream.binance.com/stream?streams=${streams.join('/')}`;
+      const baseWsUrl = WS_ENDPOINTS[wsEndpointIndex % WS_ENDPOINTS.length];
       setScannerStatus('connecting', 'Connecting live WebSocket...');
 
       try {
-        const ws = new WebSocket(wsUrl);
+        const ws = new WebSocket(baseWsUrl);
         marketWs = ws;
 
         ws.onopen = () => {
+          lastWsMessageTs = Date.now();
           wsReconnectDelay = 1500;
           wsFailureCount = 0;
           if (fallbackPollingTimer) {
             clearInterval(fallbackPollingTimer);
             fallbackPollingTimer = null;
           }
-          setScannerStatus('live', 'LIVE (WebSocket) • ' + new Date().toLocaleTimeString());
+
+          // Subscribe via JSON payload (avoids URL length limits and works on both /stream and /market/stream)
+          ws.send(JSON.stringify({
+            method: 'SUBSCRIBE',
+            params: streams,
+            id: 1
+          }));
+
+          setScannerStatus('connecting', 'Subscribed • Waiting for live tick...');
+
+          // Watchdog: if no data arrives within 12s, switch endpoint & refresh via REST
+          wsWatchdogTimer = setInterval(() => {
+            if (marketWs !== ws) return;
+            if (Date.now() - lastWsMessageTs > 12000) {
+              console.warn('WebSocket stream stale (>12s without ticks), reconnecting...');
+              wsEndpointIndex++;
+              fetchData(true);
+              try { ws.close(); } catch (e) { /* ignore */ }
+            }
+          }, 5000);
         };
 
         ws.onmessage = (event) => {
+          lastWsMessageTs = Date.now();
           let msg;
           try {
             msg = JSON.parse(event.data);
           } catch (e) {
             return;
           }
-          if (!msg || !msg.stream || !msg.data) return;
+          // Ignore subscription acks like { result: null, id: 1 }
+          if (!msg || !msg.data) return;
 
-          if (msg.stream === '!ticker@arr' && Array.isArray(msg.data)) {
-            for (let i = 0; i < msg.data.length; i++) {
-              const t = msg.data[i];
+          const payload = msg.data;
+
+          if (msg.stream === '!ticker@arr' && Array.isArray(payload)) {
+            for (let i = 0; i < payload.length; i++) {
+              const t = payload[i];
               if (t && t.s && t.s.endsWith('USDT')) {
                 tickerMap.set(t.s, {
                   symbol: t.s,
@@ -1766,8 +1802,8 @@
             return;
           }
 
-          if (msg.data.e === 'kline' && msg.data.k) {
-            const k = msg.data.k;
+          if (payload.e === 'kline' && payload.k) {
+            const k = payload.k;
             const sym = k.s;
             const candle = [k.t, k.o, k.h, k.l, k.c, k.v, k.T];
             let arr = klines5mMap.get(sym);
@@ -1793,10 +1829,15 @@
         ws.onclose = () => {
           if (marketWs !== ws) return;
           marketWs = null;
+          if (wsWatchdogTimer) {
+            clearInterval(wsWatchdogTimer);
+            wsWatchdogTimer = null;
+          }
           wsFailureCount++;
+          wsEndpointIndex++;
 
           if (wsFailureCount >= 3 && !fallbackPollingTimer) {
-            setScannerStatus('polling', 'WebSocket blocked; using 60s REST fallback');
+            setScannerStatus('polling', 'WebSocket unavailable; using 60s REST fallback');
             fallbackPollingTimer = setInterval(() => fetchData(true), 60000);
           } else {
             setScannerStatus('connecting', 'Reconnecting WebSocket...');
