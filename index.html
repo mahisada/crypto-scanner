@@ -1591,7 +1591,6 @@
     let isShowingFullHistory = false;
 
     const WS_ENDPOINTS = [
-      'wss://fstream.binance.com/stream',
       'wss://fstream.binance.com/market/stream'
     ];
 
@@ -1734,12 +1733,13 @@
         marketWs = null;
       }
 
-      const streams = ['!ticker@arr', ...symbols.map(s => `${s.toLowerCase()}@kline_5m`)];
+      const streams = ['!miniTicker@arr', ...symbols.map(s => `${s.toLowerCase()}@kline_5m`)];
       const baseWsUrl = WS_ENDPOINTS[wsEndpointIndex % WS_ENDPOINTS.length];
+      const wsUrl = `${baseWsUrl}?streams=${streams.join('/')}`;
       setScannerStatus('connecting', 'Connecting live WebSocket...');
 
       try {
-        const ws = new WebSocket(baseWsUrl);
+        const ws = new WebSocket(wsUrl);
         marketWs = ws;
 
         ws.onopen = () => {
@@ -1751,21 +1751,13 @@
             fallbackPollingTimer = null;
           }
 
-          // Subscribe via JSON payload (avoids URL length limits and works on both /stream and /market/stream)
-          ws.send(JSON.stringify({
-            method: 'SUBSCRIBE',
-            params: streams,
-            id: 1
-          }));
+          setScannerStatus('connecting', 'Connected • Receiving live ticks...');
 
-          setScannerStatus('connecting', 'Subscribed • Waiting for live tick...');
-
-          // Watchdog: if no data arrives within 12s, switch endpoint & refresh via REST
+          // Watchdog: if no data arrives within 12s, reconnect & refresh via REST
           wsWatchdogTimer = setInterval(() => {
             if (marketWs !== ws) return;
             if (Date.now() - lastWsMessageTs > 12000) {
               console.warn('WebSocket stream stale (>12s without ticks), reconnecting...');
-              wsEndpointIndex++;
               fetchData(true);
               try { ws.close(); } catch (e) { /* ignore */ }
             }
@@ -1780,12 +1772,11 @@
           } catch (e) {
             return;
           }
-          // Ignore subscription acks like { result: null, id: 1 }
           if (!msg || !msg.data) return;
 
           const payload = msg.data;
 
-          if (msg.stream === '!ticker@arr' && Array.isArray(payload)) {
+          if (msg.stream === '!miniTicker@arr' && Array.isArray(payload)) {
             for (let i = 0; i < payload.length; i++) {
               const t = payload[i];
               if (t && t.s && t.s.endsWith('USDT')) {
